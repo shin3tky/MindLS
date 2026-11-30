@@ -5,6 +5,20 @@
 
 ## [未リリース]
 
+## [0.2.1] - 2026-11-30
+
+### 追加
+
+- VS Code の **`Mind: ビルドして実行`** から、Mind-Docker 上の Mind 8 for Linux で `.src` をコンパイルし、統合ターミナルで実行できるようにした。入力待ちのプログラムにはターミナルから入力できる。
+- ローカルの `linux/amd64` イメージを確認し、その ID で実行する。ソースフォルダーは読み取り専用でマウントし、空白や VS Code の変数形式を含むパスも文字どおり扱う。
+- `mind.run.arguments` で起動引数を、`mind.run.inputFile` で標準入力ファイルを指定できるようにした。引数は EUC-JP に変換し、空文字や改行を保持する。標準入力ファイルはソースフォルダー内の UTF-8 の通常ファイルを指定する。
+- 喜怒哀楽ライフゲームのサンプルで、盤面の幅、高さ、最大世代数、世代間隔を引数で指定し、初期配置を標準入力から読み込めるようにした。
+
+### 複数ファイルを実行するときの制約
+
+- `メイン` を持つ `.src` と副ソースを同じフォルダーに置き、メイン側に `"part.src"を　コンパイル。` を列挙する。エディターで開いている同じフォルダーの `.src` に未保存の変更があれば、ビルド前に保存する。UTF-8 と EUC-JP のソースを混在させられる。
+- Mind 8 では、副ソース内の `コンパイル` 指示はコンパイルエラーになる。現在の VS Code の実行コマンドでは、サブフォルダーや親フォルダーの副ソースは取り込めない。
+
 ## [0.1.6] - 2026-11-28
 
 ### 修正
@@ -269,7 +283,8 @@ Mind のソースを VS Code で書くための最初の版です。Mind の配�
   （Linux 版は EUC-JP、Windows 版は Shift_JIS）
 - `Mind: Language Server を再起動する`
 
-[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.1.6...HEAD
+[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/shin3tky/MindLS/compare/v0.1.6...v0.2.1
 [0.1.6]: https://github.com/shin3tky/MindLS/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/shin3tky/MindLS/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/shin3tky/MindLS/compare/v0.1.3...v0.1.4

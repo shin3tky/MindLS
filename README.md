@@ -5,7 +5,7 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）の Language Server と VS Code 拡張です。構文ハイライト、補完、定義への移動、参照の検索、リネーム、診断を提供します。
 
-[0.1.6 では否定形の送り仮名の診断を修正しました](CHANGELOG.md#016---2026-11-28)。`表示しない` や `残さず` は実コンパイラと同じくエラーになり、`表示しないこと` や `表示せずに` は否定の意味が失われるため警告になります。
+0.2.1 では、VS Code から Mind-Docker を使って `.src` をビルドし、統合ターミナルで実行できます。起動引数や標準入力ファイルも指定できます。[0.2.1 の変更履歴](CHANGELOG.md#021---2026-11-30)
 
 ## VS Code で使う
 
@@ -21,6 +21,12 @@ Mind のソースがあるフォルダーを開き、`mind.distribution` を使�
 `linux-8` では `カウント` と `ｶｳﾝﾄ` を別の単語として扱い、半角中点 `･` の有無も区別します。`windows-9` では半角カナを全角カナと同じものとして扱います。
 
 [設定の一覧、複数ファイルの診断、実コンパイラでの検査](packages/vscode-mind/README.md)は拡張機能の README を参照してください。
+
+### 複数のソースをビルドして実行する
+
+`メイン` を持つ `.src` と副ソースを同じフォルダーに置きます。メインのファイルに副ソースごとの `"part.src"を　コンパイル。` を書き、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。
+
+Mind 8 では副ソース内の `コンパイル` 指示はエラーになります。現在の実行コマンドで取り込めるのは、メインと同じフォルダーの `.src` です。サブフォルダーや親フォルダーの副ソースは対象外です。[複数ファイルの実行手順と制約](packages/vscode-mind/README.md#複数ファイルをビルドして実行する)
 
 ## 開発環境のセットアップ
 
@@ -195,12 +201,12 @@ npm test
 npm run package
 ```
 
-`npm run package` は、ビルド済みの拡張機能と Language Server を esbuild でバンドルしてから VSIX を作ります。0.1.6 の出力先は `dist/vscode-mind-0.1.6.vsix` です。配布物の定義と辞書は `dist/distributions.json` と `dist/stdlib/` に同梱します。バンドルだけを作る場合は `npm run bundle` を実行します。
+`npm run package` は、ビルド済みの拡張機能と Language Server を esbuild でバンドルしてから VSIX を作ります。0.2.1 の出力先は `dist/vscode-mind-0.2.1.vsix` です。配布物の定義と辞書は `dist/distributions.json` と `dist/stdlib/` に同梱します。バンドルだけを作る場合は `npm run bundle` を実行します。
 
 VSIX を VS Code にインストールし、サンプルで動作を確認します。
 
 ```sh
-code --install-extension dist/vscode-mind-0.1.6.vsix
+code --install-extension dist/vscode-mind-0.2.1.vsix
 ```
 
 ### リリース前の確認
@@ -208,7 +214,7 @@ code --install-extension dist/vscode-mind-0.1.6.vsix
 1. `packages/vscode-mind/package.json` と `package-lock.json` の拡張機能のバージョンをそろえます。
 2. ルートと `packages/vscode-mind/` の CHANGELOG を同じ内容にそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
 3. VSIX のマニフェストと、同梱される `readme.md`、`changelog.md`、辞書、バンドルを確認します。
-4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.1.6 の場合は `v0.1.6`）を付けて push します。
+4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.2.1 の場合は `v0.2.1`）を付けて push します。
 
 ### Marketplace に公開する
 
@@ -217,7 +223,7 @@ code --install-extension dist/vscode-mind-0.1.6.vsix
 動作確認済みの VSIX は、パブリッシャー管理画面からアップロードできます。CLI を使う場合は、公開用の認証を設定したうえで `--packagePath` に確認済みのファイルを指定します。
 
 ```sh
-npx vsce publish --packagePath dist/vscode-mind-0.1.6.vsix
+npx vsce publish --packagePath dist/vscode-mind-0.2.1.vsix
 ```
 
 現在のソースからパッケージを生成して公開する場合は `npm run release` を使います。
