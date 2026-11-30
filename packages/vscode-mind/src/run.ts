@@ -15,6 +15,22 @@ const MAX_RUN_ARGUMENT_BYTES = 4 * 1024;
 const MAX_RUN_ARGUMENTS_BYTES = 16 * 1024;
 const execFileAsync = promisify(execFile);
 
+// VS Code はタスクの引数内の変数を展開する。実際の引数は端末内で復号し、シェルを介さず Docker に渡す。
+const LAUNCH_DOCKER = `
+const { spawn } = require('node:child_process');
+const { homedir } = require('node:os');
+const [encoded, runArguments] = process.argv.slice(1);
+const args = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
+const docker = spawn('docker', [...args, runArguments], { cwd: homedir(), stdio: 'inherit' });
+docker.once('error', (error) => {
+  console.error('Docker CLI を起動できませんでした。' + error.message);
+  process.exitCode = 1;
+});
+docker.once('exit', (code) => {
+  process.exitCode = code ?? 1;
+});
+`;
+
 // Linux の O_PATH で実体だけを確保し、検証した同じファイルを標準入力として開く。
 // 名前を開き直すと、ホスト側でリンクやディレクトリを差し替えられる。
 const RUN_WITH_INPUT = String.raw`
@@ -22,8 +38,8 @@ use strict;
 use warnings;
 use constant O_PATH => 0x200000; # Linux amd64
 
-my ($root, $encoded_path, @command) = @ARGV;
-my $path = $root . "/" . pack("H*", $encoded_path);
+my ($root, $relative_path, @command) = @ARGV;
+my $path = $root . "/" . $relative_path;
 my $invalid = "mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。\n";
 
 sysopen(my $file, $path, O_PATH) or die $invalid;
@@ -37,10 +53,11 @@ exec { $command[0] } @command or die "mindrun を起動できませんでした:
 `;
 
 const BUILD_AND_RUN = `
+set -o pipefail
 source_file="$1"
 binary="$2"
 library="$3"
-input_hex="$4"
+input_file="$4"
 input_runner="$5"
 arguments_base64="$6"
 
@@ -51,13 +68,17 @@ mindc "$work/$source_file" "$library"
 set -- mindrun "$work/$binary"
 if [[ -n "$arguments_base64" ]]; then
   arguments_file=$(mktemp "$work/arguments.XXXXXX")
-  printf '%s' "$arguments_base64" | base64 --decode > "$arguments_file"
-  while IFS= read -r -d '' argument; do
+  if ! printf '%s' "$arguments_base64" | base64 --decode | iconv -f UTF-8 -t EUC-JP > "$arguments_file"; then
+    printf '%s\\n' 'mind.run.arguments を EUC-JP に変換できませんでした。' >&2
+    exit 1
+  fi
+  # ロケールによるマルチバイト文字の解釈を避け、NUL 区切りをバイト単位で読む。
+  while LC_ALL=C IFS= read -r -d '' argument; do
     set -- "$@" "$argument"
   done < "$arguments_file"
 fi
-if [[ -n "$input_hex" ]]; then
-  exec perl -e "$input_runner" -- '${SOURCE_DIR}' "$input_hex" "$@"
+if [[ -n "$input_file" ]]; then
+  exec perl -e "$input_runner" -- '${SOURCE_DIR}' "$input_file" "$@"
 fi
 exec "$@"
 `;
@@ -89,7 +110,7 @@ function encodeRunArguments(args: unknown): string {
     }
   }
 
-  // VS Code のタスク変数として展開されないよう、区切りを含めて Base64 で渡す。
+  // 空文字列や改行も保持できるよう、NUL 区切りのバイト列をコンテナに渡す。
   return Buffer.from(`${args.join('\0')}\0`, 'utf8').toString('base64');
 }
 
@@ -178,9 +199,6 @@ export async function runActiveSource(): Promise<void> {
       );
       return;
     }
-    // ProcessExecution は引数中の VS Code 変数も展開するため、ファイル名をバイト列として渡す。
-    const inputHex = Buffer.from(inputPath, 'utf8').toString('hex');
-
     const imageId = await resolveDockerImageId(image);
 
     // mindc が取り込む同じフォルダーの .src も、開いていれば最新の内容を使う。
@@ -199,23 +217,24 @@ export async function runActiveSource(): Promise<void> {
       }
     }
 
+    const dockerArgs = [
+      'run', '--rm', '--init', '--interactive', '--tty',
+      '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
+      '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
+      // 確認後にタグの参照先が変わっても、同じイメージを起動する。
+      '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
+      file, file.slice(0, -'.src'.length), library, inputPath, RUN_WITH_INPUT,
+    ];
     const task = new vscode.Task(
       { type: 'mind', file: document.uri.fsPath },
       vscode.workspace.getWorkspaceFolder(document.uri) ?? vscode.TaskScope.Workspace,
       `${file} をビルドして実行`,
       'Mind',
       new vscode.ProcessExecution(
-        'docker',
-        [
-          'run', '--rm', '--init', '--interactive', '--tty',
-          '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
-          '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
-          // 確認後にタグの参照先が変わっても、同じイメージを起動する。
-          '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
-          file, file.slice(0, -'.src'.length), library, inputHex, RUN_WITH_INPUT, argumentsBase64,
-        ],
+        process.execPath,
+        ['-e', LAUNCH_DOCKER, '--', Buffer.from(JSON.stringify(dockerArgs)).toString('base64'), argumentsBase64],
         // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
-        { cwd: homedir() },
+        { cwd: homedir(), env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } },
       ),
     );
     task.presentationOptions = { echo: false, focus: true, reveal: vscode.TaskRevealKind.Always };

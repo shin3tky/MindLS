@@ -1,5 +1,7 @@
-import { homedir } from 'node:os';
-import { join, sep } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { delimiter, join, sep } from 'node:path';
+import { runInNewContext } from 'node:vm';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -63,6 +65,25 @@ vi.mock('vscode', () => {
 
 const imageId = `sha256:${'a'.repeat(64)}`;
 
+function launchedDockerArgs(): string[] {
+  const [executable, args, taskOptions] = mocks.processExecution.mock.lastCall!;
+  const [option, launcher, separator, ...parameters] = args;
+  expect(executable).toBe(process.execPath);
+  expect([option, separator]).toEqual(['-e', '--']);
+  expect(taskOptions).toMatchObject({ cwd: homedir(), env: { ELECTRON_RUN_AS_NODE: '1' } });
+  const spawn = vi.fn((_process: string, _args: string[], _options: object) => ({ once: vi.fn() }));
+  runInNewContext(launcher!, {
+    Buffer,
+    process: { argv: [executable, ...parameters] },
+    require: (module: string) => module === 'node:child_process' ? { spawn } : { homedir },
+  });
+  expect(spawn).toHaveBeenCalledOnce();
+  const [command, dockerArgs, options] = spawn.mock.lastCall!;
+  expect(command).toBe('docker');
+  expect({ ...options }).toEqual({ cwd: homedir(), stdio: 'inherit' });
+  return [...dockerArgs];
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.image = 'mind-docker:local';
@@ -118,10 +139,9 @@ describe('Mind-Docker のイメージ確認', () => {
     expect(mocks.inspectImage).toHaveBeenCalledWith('docker', [
       'image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', '--', 'mind-docker:local',
     ], expect.any(Object));
-    expect(mocks.processExecution).toHaveBeenCalledWith(
-      'docker', expect.arrayContaining(['--pull=never', '--entrypoint', 'bash', imageId]), expect.any(Object),
-    );
-    expect(mocks.processExecution.mock.lastCall?.[1]).not.toContain('mind-docker:local');
+    const args = launchedDockerArgs();
+    expect(args).toEqual(expect.arrayContaining(['--pull=never', '--entrypoint', 'bash', imageId]));
+    expect(args).not.toContain('mind-docker:local');
     expect(mocks.executeTask).toHaveBeenCalledOnce();
   });
 });
@@ -146,21 +166,21 @@ describe('Mind-Docker の標準入力ファイル', () => {
 
     await runActiveSource();
 
-    const args = mocks.processExecution.mock.lastCall?.[1];
-    expect(args).toContain(Buffer.from(inputFile, 'utf8').toString('hex'));
-    expect(args).not.toContain(inputFile);
+    expect(mocks.processExecution.mock.lastCall?.[1].join('')).not.toContain('${');
+    expect(launchedDockerArgs()).toContain(inputFile);
     expect(mocks.executeTask).toHaveBeenCalledOnce();
   });
 });
 
-it('空白や CRLF を含むソースフォルダーのパスを Docker に渡す', async () => {
-  mocks.sourcePath = join(homedir(), 'source, "name"\r\n ', 'hello.src');
+it('空白、CRLF、VS Code 変数を含むソースフォルダーのパスを Docker に渡す', async () => {
+  mocks.sourcePath = join(homedir(), 'source, "${workspaceFolderBasename}"\r\n ', 'hello.src');
 
   await runActiveSource();
 
-  const args = mocks.processExecution.mock.lastCall?.[1];
-  const mount = args?.[args.indexOf('--mount') + 1];
-  const directory = join(homedir().replaceAll('"', '""'), 'source, ""name""\r\r\n ');
+  expect(mocks.processExecution.mock.lastCall?.[1].join('')).not.toContain('${');
+  const args = launchedDockerArgs();
+  const mount = args[args.indexOf('--mount') + 1];
+  const directory = join(homedir().replaceAll('"', '""'), 'source, ""${workspaceFolderBasename}""\r\r\n ');
   expect(mount).toBe(`type=bind,"source=${directory}${sep}.",target=/source,readonly`);
 });
 
@@ -198,5 +218,28 @@ describe('Mind-Docker の起動引数', () => {
     expect(Buffer.from(encoded, 'base64').toString('utf8')).toBe(`${args.join('\0')}\0`);
     expect(encoded).not.toContain('${');
     expect(mocks.executeTask).toHaveBeenCalledOnce();
+  });
+
+  it.skipIf(process.platform === 'win32')('実行スクリプトが引数を EUC-JP に変換し、空文字と改行を保持する', async () => {
+    const { spawnSync } = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+    const directory = mkdtempSync(join(tmpdir(), 'mindls-run-'));
+    try {
+      writeFileSync(join(directory, 'hello.src'), '');
+      writeFileSync(join(directory, 'mindc'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+      writeFileSync(join(directory, 'mindrun'), '#!/bin/sh\nshift\nprintf \'%s\\000\' "$@"\n', { mode: 0o755 });
+      mocks.arguments = ['日本語', '', 'two words\n'];
+      await runActiveSource();
+      const args = launchedDockerArgs();
+      const result = spawnSync('bash', args.slice(args.indexOf('-ec')), {
+        cwd: directory,
+        env: { ...process.env, LC_ALL: 'C.UTF-8', TMPDIR: directory, PATH: `${directory}${delimiter}${process.env.PATH ?? ''}` },
+        timeout: 5_000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr.toString()).toBe(0);
+      expect(result.stdout).toEqual(Buffer.from('\xc6\xfc\xcb\xdc\xb8\xec\0\0two words\n\0', 'latin1'));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });
