@@ -66,6 +66,21 @@ Docker を起動し、Mind-Docker の `vendor/` に Mind 8 for Linux の配布�
 
 実コンパイラを呼び出す際、ワークスペースは読み取り専用でマウントされ、変換や生成はコンテナ内で行われます。Mind 9 for Windows 固有の単語は Mind 8 for Linux のコンパイラではエラーになることがあります。
 
+## Mind-Docker でビルドして実行する
+
+Docker を起動し、上記の手順で Mind-Docker のイメージを用意します。UTF-8 または EUC-JP の `.src` ファイルを開き、エディター右上の ▶、またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。拡張機能はソースを保存し、コンパイルに成功したら統合ターミナルでプログラムを実行します。入力待ちのプログラムにはターミナルから入力できます。
+
+Mind 8 for Linux でビルドします。ファイル名の `.src` より前には半角英数字、`_`、`-` を使えます。先頭は半角英数字か `_` にしてください。同じフォルダーの `.src` は取り込み先として使えます。ソースフォルダーは読み取り専用でマウントされ、ビルド成果物は実行後にコンテナとともに削除されます。
+
+`mind.run.arguments` と `mind.run.inputFile` で、引数と標準入力を指定できます。例えば `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
+
+```json
+{
+  "mind.run.arguments": ["32", "32", "100", "50"],
+  "mind.run.inputFile": "kidoairaku.txt"
+}
+```
+
 ## 設定
 
 | 設定 | 既定値 | 内容 |
@@ -77,7 +92,9 @@ Docker を起動し、Mind-Docker の `vendor/` に Mind 8 for Linux の配布�
 | `mind.diagnostics.negativeForms` | `true` | [否定形の送り仮名](#否定形の送り仮名)を指摘します。 |
 | `mind.diagnostics.commentParens` | `true` | 空白の不足でコメントとして扱われない `（ ）` を指摘します。 |
 | `mind.compiler.enabled` | `false` | 保存時に Docker 上の実コンパイラで検査するかを指定します。 |
-| `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査に使う Docker イメージを指定します。 |
+| `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査とビルド・実行に使うローカルの Docker イメージを指定します。 |
+| `mind.run.arguments` | `[]` | プログラムに渡すコマンドライン引数を指定します。 |
+| `mind.run.inputFile` | `""` | 標準入力に渡す UTF-8 ファイルをソースフォルダーからの相対パスで指定します。空欄ならターミナルから入力します。 |
 | `mind.trace.server` | `off` | Language Server との通信の出力レベルを `off`、`messages`、`verbose` から選びます。 |
 
 ## 既知の制限

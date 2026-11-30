@@ -89,6 +89,8 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 
 ### 喜怒哀楽ライフゲームを実行する
 
+VS Code では `.src` を開き、エディター右上の ▶ または **`Mind: ビルドして実行`** を選びます。事前に Mind-Docker のイメージを用意します。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#mind-docker-でビルドして実行する)
+
 Mind-Docker では `examples` ディレクトリで次のように実行できます。
 
 ```sh

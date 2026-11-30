@@ -64,6 +64,12 @@
     ],
     "commands": [
       {
+        "command": "mind.runSource",
+        "title": "ビルドして実行",
+        "category": "Mind",
+        "icon": "$(play)"
+      },
+      {
         "command": "mind.configureWorkspace",
         "title": "Mind: このワークスペースの文字コードと関連付けを設定する",
         "category": "Mind"
@@ -74,6 +80,15 @@
         "category": "Mind"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mind.runSource",
+          "when": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Mind",
       "properties": {
@@ -118,12 +133,25 @@
         "mind.compiler.docker.image": {
           "type": "string",
           "default": "mind-docker:8.0.08",
-          "description": "実コンパイラ連携に使う Docker イメージ。https://github.com/shin3tky/Mind-Docker で作る。"
+          "description": "実コンパイラでの検査とビルド・実行に使う Docker イメージ。https://github.com/shin3tky/Mind-Docker で作る。"
         },
         "mind.compiler.enabled": {
           "type": "boolean",
           "default": false,
           "description": "保存したときに実 Mind コンパイラで検査する。Docker と mind-docker イメージが要る。既定は無効で、自前解析だけで動く。"
+        },
+        "mind.run.arguments": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "resource",
+          "description": "ビルドした Mind プログラムに渡すコマンドライン引数。"
+        },
+        "mind.run.inputFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "標準入力に渡す UTF-8 ファイルのパス。実行する .src と同じフォルダーからの相対パスを指定する。空欄ならターミナルから入力する。"
         },
         "mind.trace.server": {
           "type": "string",
