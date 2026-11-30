@@ -100,6 +100,12 @@ mindrun ./kidoairaku 32 32 100 50 < kidoairaku.txt
 
 初期配置は標準入力から読み込みます。`喜`・`怒`・`哀`・`楽` が感情のセルで、`・` が空セルです。盤面の幅と同じ文字数で、高さと同じ行数を記述してください。端末で 32×32 の盤面全体を見るには、幅 64 桁以上、高さ 40 行以上が必要です。
 
+[`kidoairaku-christmas-tree.txt`](examples/kidoairaku-christmas-tree.txt) は、16×16 の盤面で第 16 世代に左右対称のクリスマスツリーを描く初期配置です。「喜」58 セルと「楽」6 セルで、枝、幹、頂上の飾りが現れます。
+
+```sh
+mindrun ./kidoairaku 16 16 16 200 < kidoairaku-christmas-tree.txt
+```
+
 ### 変更を反映する
 
 TypeScript の変更は `npm run build` でビルドします。継続して作業する場合は `npm run watch` で変更時に再ビルドできます。
