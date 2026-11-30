@@ -133,7 +133,8 @@
         "mind.compiler.docker.image": {
           "type": "string",
           "default": "mind-docker:8.0.08",
-          "description": "実コンパイラでの検査とビルド・実行に使う Docker イメージ。https://github.com/shin3tky/Mind-Docker で作る。"
+          "scope": "machine",
+          "description": "実コンパイラでの検査とビルド・実行に使う Docker イメージ。ユーザー設定で指定する。https://github.com/shin3tky/Mind-Docker で作る。"
         },
         "mind.compiler.enabled": {
           "type": "boolean",

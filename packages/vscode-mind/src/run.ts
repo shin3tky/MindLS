@@ -1,11 +1,15 @@
+import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { promisify } from 'node:util';
 
 import * as vscode from 'vscode';
 
 export const DEFAULT_DOCKER_IMAGE = 'mind-docker:8.0.08';
 
 const SOURCE_DIR = '/source';
+const DOCKER_PLATFORM = 'linux/amd64';
+const execFileAsync = promisify(execFile);
 const BUILD_AND_RUN = `
 source_file="$1"
 binary="$2"
@@ -22,6 +26,41 @@ if [[ -n "$input_file" ]]; then
 fi
 exec mindrun "$work/$binary" "$@"
 `;
+
+async function resolveDockerImageId(image: unknown): Promise<string> {
+  if (typeof image !== 'string' || image === '' || image.startsWith('-') || /[\s\x00-\x1f\x7f]/.test(image)) {
+    throw new Error('mind.compiler.docker.image に Docker イメージ名を指定してください。');
+  }
+
+  let output: string;
+  try {
+    const { stdout } = await execFileAsync(
+      'docker',
+      ['image', 'inspect', '--format', '{{.Id}} {{.Os}}/{{.Architecture}}', '--', image],
+      { cwd: homedir(), encoding: 'utf8', timeout: 10_000 },
+    );
+    output = stdout.trim();
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException & { stderr?: string; killed?: boolean };
+    if (failure.code === 'ENOENT') throw new Error('Docker CLI が見つかりません。');
+    if (failure.killed) throw new Error('Docker イメージの確認がタイムアウトしました。');
+
+    const detail = failure.stderr?.trim();
+    if (detail?.includes('No such image')) {
+      throw new Error(`Docker イメージ「${image}」が見つかりません。Mind-Docker をビルドするか、ユーザー設定を確認してください。`);
+    }
+    throw new Error(`Docker イメージ「${image}」を確認できませんでした。${detail || failure.message}`);
+  }
+
+  const [id, platform] = output.split(' ');
+  if (id === undefined || !/^sha256:[0-9a-f]{64}$/.test(id)) {
+    throw new Error(`Docker イメージ「${image}」の ID を取得できませんでした。`);
+  }
+  if (platform !== DOCKER_PLATFORM) {
+    throw new Error(`Docker イメージ「${image}」は ${DOCKER_PLATFORM} 用である必要があります。`);
+  }
+  return id;
+}
 
 export async function runActiveSource(): Promise<void> {
   const document = vscode.window.activeTextEditor?.document;
@@ -45,7 +84,7 @@ export async function runActiveSource(): Promise<void> {
   const directory = dirname(document.uri.fsPath);
   try {
     const config = vscode.workspace.getConfiguration('mind');
-    const image = config.get<string>('compiler.docker.image') ?? DEFAULT_DOCKER_IMAGE;
+    const image = config.get<unknown>('compiler.docker.image', DEFAULT_DOCKER_IMAGE);
     const library = config.get<string>('library') ?? 'file';
     const runConfig = vscode.workspace.getConfiguration('mind.run', document.uri);
     const args = runConfig.get<string[]>('arguments') ?? [];
@@ -60,6 +99,8 @@ export async function runActiveSource(): Promise<void> {
       );
       return;
     }
+
+    const imageId = await resolveDockerImageId(image);
 
     // mindc が取り込む同じフォルダーの .src も、開いていれば最新の内容を使う。
     for (const source of vscode.workspace.textDocuments) {
@@ -88,9 +129,10 @@ export async function runActiveSource(): Promise<void> {
         'docker',
         [
           'run', '--rm', '--init', '--interactive', '--tty',
-          '--pull=never', '--platform', 'linux/amd64',
+          '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
           '--mount', mount, '--workdir', SOURCE_DIR,
-          '--', image, 'bash', '-ec', BUILD_AND_RUN, 'mind-run',
+          // 確認後にタグの参照先が変わっても、同じイメージを起動する。
+          '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
           file, file.slice(0, -'.src'.length), library, inputPath.split(sep).join('/'), ...args,
         ],
         // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
@@ -100,6 +142,7 @@ export async function runActiveSource(): Promise<void> {
     task.presentationOptions = { echo: false, focus: true, reveal: vscode.TaskRevealKind.Always };
     await vscode.tasks.executeTask(task);
   } catch (error) {
-    void vscode.window.showErrorMessage(`Mind プログラムを実行できませんでした。${String(error)}`);
+    const detail = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`Mind プログラムを実行できませんでした。${detail}`);
   }
 }

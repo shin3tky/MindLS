@@ -72,6 +72,8 @@ Docker を起動し、上記の手順で Mind-Docker のイメージを用意し
 
 Mind 8 for Linux でビルドします。ファイル名の `.src` より前には半角英数字、`_`、`-` を使えます。先頭は半角英数字か `_` にしてください。同じフォルダーの `.src` は取り込み先として使えます。ソースフォルダーは読み取り専用でマウントされ、ビルド成果物は実行後にコンテナとともに削除されます。
 
+ビルド・実行にはローカルの `linux/amd64` イメージを使います。別の Mind-Docker イメージを使う場合は、信頼できるイメージを `mind.compiler.docker.image` のユーザー設定で指定します。実行前にローカルのイメージを確認し、その ID で起動します。
+
 `mind.run.arguments` と `mind.run.inputFile` で、引数と標準入力を指定できます。例えば `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
 
 ```json
@@ -92,7 +94,7 @@ Mind 8 for Linux でビルドします。ファイル名の `.src` より前に�
 | `mind.diagnostics.negativeForms` | `true` | [否定形の送り仮名](#否定形の送り仮名)を指摘します。 |
 | `mind.diagnostics.commentParens` | `true` | 空白の不足でコメントとして扱われない `（ ）` を指摘します。 |
 | `mind.compiler.enabled` | `false` | 保存時に Docker 上の実コンパイラで検査するかを指定します。 |
-| `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査とビルド・実行に使うローカルの Docker イメージを指定します。 |
+| `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査とビルド・実行に使う Docker イメージをユーザー設定で指定します。 |
 | `mind.run.arguments` | `[]` | プログラムに渡すコマンドライン引数を指定します。 |
 | `mind.run.inputFile` | `""` | 標準入力に渡す UTF-8 ファイルをソースフォルダーからの相対パスで指定します。空欄ならターミナルから入力します。 |
 | `mind.trace.server` | `off` | Language Server との通信の出力レベルを `off`、`messages`、`verbose` から選びます。 |
