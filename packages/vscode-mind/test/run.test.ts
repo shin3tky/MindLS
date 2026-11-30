@@ -1,3 +1,6 @@
+import { homedir } from 'node:os';
+import { join, sep } from 'node:path';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runActiveSource } from '../src/run.ts';
@@ -6,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   image: undefined as unknown,
   arguments: undefined as unknown,
   inputFile: undefined as unknown,
+  sourcePath: '/workspace/hello.src',
   inspectImage: vi.fn(),
   processExecution: vi.fn(function (_process: string, _args: string[], _options: object) {}),
   executeTask: vi.fn(),
@@ -21,7 +25,10 @@ vi.mock('node:child_process', async () => {
 
 vi.mock('vscode', () => {
   const document = {
-    uri: { scheme: 'file', fsPath: '/workspace/hello.src' },
+    uri: {
+      scheme: 'file',
+      get fsPath() { return mocks.sourcePath; },
+    },
     languageId: 'mind',
     isDirty: true,
     save: mocks.save,
@@ -61,6 +68,7 @@ beforeEach(() => {
   mocks.image = 'mind-docker:local';
   mocks.arguments = undefined;
   mocks.inputFile = undefined;
+  mocks.sourcePath = '/workspace/hello.src';
   mocks.save.mockResolvedValue(true);
   mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
 });
@@ -143,6 +151,17 @@ describe('Mind-Docker の標準入力ファイル', () => {
     expect(args).not.toContain(inputFile);
     expect(mocks.executeTask).toHaveBeenCalledOnce();
   });
+});
+
+it('空白や CRLF を含むソースフォルダーのパスを Docker に渡す', async () => {
+  mocks.sourcePath = join(homedir(), 'source, "name"\r\n ', 'hello.src');
+
+  await runActiveSource();
+
+  const args = mocks.processExecution.mock.lastCall?.[1];
+  const mount = args?.[args.indexOf('--mount') + 1];
+  const directory = join(homedir().replaceAll('"', '""'), 'source, ""name""\r\r\n ');
+  expect(mount).toBe(`type=bind,"source=${directory}${sep}.",target=/source,readonly`);
 });
 
 describe('Mind-Docker の起動引数', () => {

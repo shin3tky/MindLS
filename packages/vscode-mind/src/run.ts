@@ -102,6 +102,14 @@ function relativeInputPath(input: unknown, directory: string): string | null {
   return path.split(sep).join('/');
 }
 
+function sourceMount(directory: string): string {
+  // Docker CLI は値の末尾が空白だと拒否するため、必要なら同じディレクトリを指す「/.」を付ける。
+  const path = /\p{White_Space}$/u.test(directory) ? `${directory}${sep}.` : directory;
+  // Go の CSV リーダーは CRLF の CR を 1 個取り除くため、余分な CR を補う。
+  const source = path.replaceAll('\r\n', '\r\r\n').replaceAll('"', '""');
+  return `type=bind,"source=${source}",target=${SOURCE_DIR},readonly`;
+}
+
 async function resolveDockerImageId(image: unknown): Promise<string> {
   if (typeof image !== 'string' || image === '' || image.startsWith('-') || /[\s\x00-\x1f\x7f]/.test(image)) {
     throw new Error('mind.compiler.docker.image に Docker イメージ名を指定してください。');
@@ -191,8 +199,6 @@ export async function runActiveSource(): Promise<void> {
       }
     }
 
-    // --mount は CSV として解釈されるため、パス中のカンマや引用符を保護する。
-    const mount = `type=bind,"source=${directory.replaceAll('"', '""')}",target=${SOURCE_DIR},readonly`;
     const task = new vscode.Task(
       { type: 'mind', file: document.uri.fsPath },
       vscode.workspace.getWorkspaceFolder(document.uri) ?? vscode.TaskScope.Workspace,
@@ -203,7 +209,7 @@ export async function runActiveSource(): Promise<void> {
         [
           'run', '--rm', '--init', '--interactive', '--tty',
           '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
-          '--mount', mount, '--workdir', SOURCE_DIR,
+          '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
           // 確認後にタグの参照先が変わっても、同じイメージを起動する。
           '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
           file, file.slice(0, -'.src'.length), library, inputHex, RUN_WITH_INPUT, argumentsBase64,
