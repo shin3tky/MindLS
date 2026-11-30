@@ -4,11 +4,13 @@ import { runActiveSource } from '../src/run.ts';
 
 const mocks = vi.hoisted(() => ({
   image: undefined as unknown,
+  inputFile: undefined as unknown,
   inspectImage: vi.fn(),
   processExecution: vi.fn(function (_process: string, _args: string[], _options: object) {}),
   executeTask: vi.fn(),
   save: vi.fn(),
   showErrorMessage: vi.fn(),
+  showWarningMessage: vi.fn(),
 }));
 
 vi.mock('node:child_process', async () => {
@@ -24,11 +26,18 @@ vi.mock('vscode', () => {
     save: mocks.save,
   };
   return {
-    window: { activeTextEditor: { document }, showErrorMessage: mocks.showErrorMessage },
+    window: {
+      activeTextEditor: { document },
+      showErrorMessage: mocks.showErrorMessage,
+      showWarningMessage: mocks.showWarningMessage,
+    },
     workspace: {
       isTrusted: true,
-      getConfiguration: () => ({
-        get: (key: string) => (key === 'compiler.docker.image' ? mocks.image : undefined),
+      getConfiguration: (section: string) => ({
+        get: (key: string) => {
+          if (section === 'mind.run' && key === 'inputFile') return mocks.inputFile;
+          return key === 'compiler.docker.image' ? mocks.image : undefined;
+        },
       }),
       getWorkspaceFolder: () => undefined,
       textDocuments: [document],
@@ -43,14 +52,15 @@ vi.mock('vscode', () => {
 
 const imageId = `sha256:${'a'.repeat(64)}`;
 
-describe('Mind-Docker のイメージ確認', () => {
-  beforeEach(() => {
-    vi.resetAllMocks();
-    mocks.image = 'mind-docker:local';
-    mocks.save.mockResolvedValue(true);
-    mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
-  });
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.image = 'mind-docker:local';
+  mocks.inputFile = undefined;
+  mocks.save.mockResolvedValue(true);
+  mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
+});
 
+describe('Mind-Docker のイメージ確認', () => {
   it.each(['', 'bad image', '--privileged', 'mind-docker\n', null, 42])(
     '不正な指定 %j では Docker を呼び出さない',
     async (image) => {
@@ -99,6 +109,33 @@ describe('Mind-Docker のイメージ確認', () => {
       'docker', expect.arrayContaining(['--pull=never', '--entrypoint', 'bash', imageId]), expect.any(Object),
     );
     expect(mocks.processExecution.mock.lastCall?.[1]).not.toContain('mind-docker:local');
+    expect(mocks.executeTask).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Mind-Docker の標準入力ファイル', () => {
+  it.each(['../other/input.txt', '/other/input.txt', '.', 'input\0.txt', 42])(
+    '無効な相対パス %j では Docker を呼び出さない',
+    async (inputFile) => {
+      mocks.inputFile = inputFile;
+
+      await runActiveSource();
+
+      expect(mocks.inspectImage).not.toHaveBeenCalled();
+      expect(mocks.executeTask).not.toHaveBeenCalled();
+      expect(mocks.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('mind.run.inputFile'));
+    },
+  );
+
+  it('変数展開の構文を含むファイル名も文字どおり渡す', async () => {
+    const inputFile = 'data/${fileBasename} 入力.txt';
+    mocks.inputFile = inputFile;
+
+    await runActiveSource();
+
+    const args = mocks.processExecution.mock.lastCall?.[1];
+    expect(args).toContain(Buffer.from(inputFile, 'utf8').toString('hex'));
+    expect(args).not.toContain(inputFile);
     expect(mocks.executeTask).toHaveBeenCalledOnce();
   });
 });

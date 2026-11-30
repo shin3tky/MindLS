@@ -152,7 +152,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "description": "標準入力に渡す UTF-8 ファイルのパス。実行する .src と同じフォルダーからの相対パスを指定する。空欄ならターミナルから入力する。"
+          "description": "標準入力に渡す UTF-8 の通常ファイル。実行する .src のフォルダーからの相対パスを指定する。リンクの参照先も同フォルダー内に限る。空欄ならターミナルから入力する。"
         },
         "mind.trace.server": {
           "type": "string",

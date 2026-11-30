@@ -10,22 +10,55 @@ export const DEFAULT_DOCKER_IMAGE = 'mind-docker:8.0.08';
 const SOURCE_DIR = '/source';
 const DOCKER_PLATFORM = 'linux/amd64';
 const execFileAsync = promisify(execFile);
+
+// Linux の O_PATH で実体だけを確保し、検証した同じファイルを標準入力として開く。
+// 名前を開き直すと、ホスト側でリンクやディレクトリを差し替えられる。
+const RUN_WITH_INPUT = String.raw`
+use strict;
+use warnings;
+use constant O_PATH => 0x200000; # Linux amd64
+
+my ($root, $encoded_path, @command) = @ARGV;
+my $path = $root . "/" . pack("H*", $encoded_path);
+my $invalid = "mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。\n";
+
+sysopen(my $file, $path, O_PATH) or die $invalid;
+my $descriptor = "/proc/self/fd/" . fileno($file);
+my $target = readlink($descriptor);
+die $invalid unless defined($target) && index($target, "$root/") == 0 && -f $file;
+
+open(STDIN, "<", $descriptor) or die "mind.run.inputFile を読み取れませんでした: $!\n";
+close($file);
+exec { $command[0] } @command or die "mindrun を起動できませんでした: $!\n";
+`;
+
 const BUILD_AND_RUN = `
 source_file="$1"
 binary="$2"
 library="$3"
-input_file="$4"
-shift 4
+input_hex="$4"
+input_runner="$5"
+shift 5
 
 work=$(mktemp -d)
 cp -- ./*.src "$work/"
 mindc "$work/$source_file" "$library"
 
-if [[ -n "$input_file" ]]; then
-  exec < "$input_file"
+set -- mindrun "$work/$binary" "$@"
+if [[ -n "$input_hex" ]]; then
+  exec perl -e "$input_runner" -- '${SOURCE_DIR}' "$input_hex" "$@"
 fi
-exec mindrun "$work/$binary" "$@"
+exec "$@"
 `;
+
+function relativeInputPath(input: unknown, directory: string): string | null {
+  if (typeof input !== 'string' || isAbsolute(input) || input.includes('\0')) return null;
+  if (input === '') return '';
+
+  const path = relative(directory, resolve(directory, input));
+  if (path === '' || isAbsolute(path) || path.split(sep)[0] === '..') return null;
+  return path.split(sep).join('/');
+}
 
 async function resolveDockerImageId(image: unknown): Promise<string> {
   if (typeof image !== 'string' || image === '' || image.startsWith('-') || /[\s\x00-\x1f\x7f]/.test(image)) {
@@ -88,17 +121,15 @@ export async function runActiveSource(): Promise<void> {
     const library = config.get<string>('library') ?? 'file';
     const runConfig = vscode.workspace.getConfiguration('mind.run', document.uri);
     const args = runConfig.get<string[]>('arguments') ?? [];
-    const input = runConfig.get<string>('inputFile') ?? '';
-    const inputPath = input === '' ? '' : relative(directory, resolve(directory, input));
-    if (
-      input !== '' &&
-      (isAbsolute(input) || isAbsolute(inputPath) || inputPath === '' || inputPath.split(sep)[0] === '..')
-    ) {
+    const inputPath = relativeInputPath(runConfig.get<unknown>('inputFile') ?? '', directory);
+    if (inputPath === null) {
       void vscode.window.showWarningMessage(
         'mind.run.inputFile にはソースフォルダー内のファイルを相対パスで指定してください。',
       );
       return;
     }
+    // ProcessExecution は引数中の VS Code 変数も展開するため、ファイル名をバイト列として渡す。
+    const inputHex = Buffer.from(inputPath, 'utf8').toString('hex');
 
     const imageId = await resolveDockerImageId(image);
 
@@ -133,7 +164,7 @@ export async function runActiveSource(): Promise<void> {
           '--mount', mount, '--workdir', SOURCE_DIR,
           // 確認後にタグの参照先が変わっても、同じイメージを起動する。
           '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
-          file, file.slice(0, -'.src'.length), library, inputPath.split(sep).join('/'), ...args,
+          file, file.slice(0, -'.src'.length), library, inputHex, RUN_WITH_INPUT, ...args,
         ],
         // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
         { cwd: homedir() },

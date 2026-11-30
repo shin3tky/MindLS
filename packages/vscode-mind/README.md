@@ -83,6 +83,8 @@ Mind 8 for Linux でビルドします。ファイル名の `.src` より前に�
 }
 ```
 
+独自イメージで `inputFile` を使う場合は、コンテナ内で Perl と `/proc/self/fd` が利用できる必要があります。
+
 ## 設定
 
 | 設定 | 既定値 | 内容 |
@@ -96,7 +98,7 @@ Mind 8 for Linux でビルドします。ファイル名の `.src` より前に�
 | `mind.compiler.enabled` | `false` | 保存時に Docker 上の実コンパイラで検査するかを指定します。 |
 | `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査とビルド・実行に使う Docker イメージをユーザー設定で指定します。 |
 | `mind.run.arguments` | `[]` | プログラムに渡すコマンドライン引数を指定します。 |
-| `mind.run.inputFile` | `""` | 標準入力に渡す UTF-8 ファイルをソースフォルダーからの相対パスで指定します。空欄ならターミナルから入力します。 |
+| `mind.run.inputFile` | `""` | 標準入力に渡す UTF-8 の通常ファイルを、ソースフォルダーからの相対パスで指定します。シンボリックリンクの参照先も同フォルダー内に限ります。パスは文字どおりに扱います。空欄ならターミナルから入力します。 |
 | `mind.trace.server` | `off` | Language Server との通信の出力レベルを `off`、`messages`、`verbose` から選びます。 |
 
 ## 既知の制限
