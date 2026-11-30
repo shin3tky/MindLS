@@ -11,6 +11,9 @@ tsconfig.tsbuildinfo
 # バンドルのソースマップは配布しない（`npm run bundle -- --dev` のときだけ出る）
 dist/**/*.map
 
+# 実行コマンドは dist/extension.js に含まれる
+dist/run.js
+
 # 型定義はエディタには要らない
 dist/**/*.d.ts
 dist/**/*.d.ts.map

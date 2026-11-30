@@ -2,7 +2,7 @@
   "name": "vscode-mind",
   "displayName": "Mind (日本語プログラミング言語)",
   "description": "日本語プログラミング言語 Mind の構文ハイライトと Language Server",
-  "version": "0.1.6",
+  "version": "0.2.1",
   "publisher": "shin3tky",
   "icon": "icon.png",
   "repository": {
@@ -64,6 +64,12 @@
     ],
     "commands": [
       {
+        "command": "mind.runSource",
+        "title": "ビルドして実行",
+        "category": "Mind",
+        "icon": "$(play)"
+      },
+      {
         "command": "mind.configureWorkspace",
         "title": "Mind: このワークスペースの文字コードと関連付けを設定する",
         "category": "Mind"
@@ -74,6 +80,15 @@
         "category": "Mind"
       }
     ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mind.runSource",
+          "when": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "Mind",
       "properties": {
@@ -118,12 +133,27 @@
         "mind.compiler.docker.image": {
           "type": "string",
           "default": "mind-docker:8.0.08",
-          "description": "実コンパイラ連携に使う Docker イメージ。https://github.com/shin3tky/Mind-Docker で作る。"
+          "scope": "machine",
+          "description": "実コンパイラでの検査とビルド・実行に使う Docker イメージ。ユーザー設定で指定する。https://github.com/shin3tky/Mind-Docker で作る。"
         },
         "mind.compiler.enabled": {
           "type": "boolean",
           "default": false,
           "description": "保存したときに実 Mind コンパイラで検査する。Docker と mind-docker イメージが要る。既定は無効で、自前解析だけで動く。"
+        },
+        "mind.run.arguments": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 4096 },
+          "maxItems": 256,
+          "default": [],
+          "scope": "resource",
+          "description": "ビルドした Mind プログラムに文字どおり渡す引数。最大 256 個で、UTF-8 と EUC-JP の両方で 1 個 4096 バイト、区切りを含めて合計 16384 バイトまで。NUL 文字や EUC-JP に変換できない文字は指定できない。"
+        },
+        "mind.run.inputFile": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "description": "標準入力に渡す UTF-8 の通常ファイル。実行する .src のフォルダーからの相対パスを指定する。リンクの参照先も同フォルダー内に限る。空欄ならターミナルから入力する。"
         },
         "mind.trace.server": {
           "type": "string",

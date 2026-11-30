@@ -16,6 +16,8 @@ import {
   type ServerOptions,
 } from 'vscode-languageclient/node';
 
+import { DEFAULT_DOCKER_IMAGE, runActiveSource } from './run.ts';
+
 let client: LanguageClient | undefined;
 
 /**
@@ -83,7 +85,7 @@ function compilerSettings(): { enabled: boolean; docker: { image: string } } {
   return {
     enabled: config.get<boolean>('compiler.enabled') ?? false,
     docker: {
-      image: config.get<string>('compiler.docker.image') ?? 'mind-docker:8.0.08',
+      image: config.get<string>('compiler.docker.image') ?? DEFAULT_DOCKER_IMAGE,
     },
   };
 }
@@ -154,6 +156,7 @@ async function configureWorkspace(): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
+    vscode.commands.registerCommand('mind.runSource', runActiveSource),
     vscode.commands.registerCommand('mind.configureWorkspace', () => {
       void configureWorkspace();
     }),
