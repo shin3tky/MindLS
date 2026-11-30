@@ -143,10 +143,11 @@
         },
         "mind.run.arguments": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": { "type": "string", "maxLength": 4096 },
+          "maxItems": 256,
           "default": [],
           "scope": "resource",
-          "description": "ビルドした Mind プログラムに渡すコマンドライン引数。"
+          "description": "ビルドした Mind プログラムに文字どおり渡す引数。256 個まで、UTF-8 で 1 個 4096 バイトまで、区切りを含めて合計 16384 バイトまで。NUL 文字は指定できない。"
         },
         "mind.run.inputFile": {
           "type": "string",

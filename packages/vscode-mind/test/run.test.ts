@@ -4,6 +4,7 @@ import { runActiveSource } from '../src/run.ts';
 
 const mocks = vi.hoisted(() => ({
   image: undefined as unknown,
+  arguments: undefined as unknown,
   inputFile: undefined as unknown,
   inspectImage: vi.fn(),
   processExecution: vi.fn(function (_process: string, _args: string[], _options: object) {}),
@@ -34,7 +35,10 @@ vi.mock('vscode', () => {
     workspace: {
       isTrusted: true,
       getConfiguration: (section: string) => ({
-        get: (key: string) => {
+        get: (key: string, defaultValue?: unknown) => {
+          if (section === 'mind.run' && key === 'arguments') {
+            return mocks.arguments === undefined ? defaultValue : mocks.arguments;
+          }
           if (section === 'mind.run' && key === 'inputFile') return mocks.inputFile;
           return key === 'compiler.docker.image' ? mocks.image : undefined;
         },
@@ -55,6 +59,7 @@ const imageId = `sha256:${'a'.repeat(64)}`;
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.image = 'mind-docker:local';
+  mocks.arguments = undefined;
   mocks.inputFile = undefined;
   mocks.save.mockResolvedValue(true);
   mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
@@ -136,6 +141,43 @@ describe('Mind-Docker の標準入力ファイル', () => {
     const args = mocks.processExecution.mock.lastCall?.[1];
     expect(args).toContain(Buffer.from(inputFile, 'utf8').toString('hex'));
     expect(args).not.toContain(inputFile);
+    expect(mocks.executeTask).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Mind-Docker の起動引数', () => {
+  it.each([
+    { args: 'one string', reason: '文字列の配列' },
+    { args: null, reason: '文字列の配列' },
+    { args: ['valid', 42], reason: '2 個目を文字列' },
+    { args: ['with\0NUL'], reason: 'NUL 文字' },
+    { args: Array<string>(257).fill(''), reason: '256 個' },
+    { args: ['あ'.repeat(1365) + 'ab'], reason: '4096 バイト' },
+    { args: [...Array<string>(3).fill('a'.repeat(4096)), 'a'.repeat(4093)], reason: '16384 バイト' },
+  ])('設定を拒否する ($reason)', async ({ args, reason }) => {
+    mocks.arguments = args;
+
+    await runActiveSource();
+
+    expect(mocks.inspectImage).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.executeTask).not.toHaveBeenCalled();
+    expect(mocks.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining(`mind.run.arguments`));
+    expect(mocks.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining(reason));
+  });
+
+  it.each([
+    { args: Array<string>(256).fill(''), kind: '最大個数の空文字列' },
+    { args: [...Array<string>(3).fill('あ'.repeat(1365) + 'a'), 'a'.repeat(4092)], kind: '最大バイト数' },
+    { args: ['', '  two words  ', '${fileBasename}', 'line\n', '-flag'], kind: '文字どおりの値' },
+  ])('上限内の引数をそのまま渡す ($kind)', async ({ args }) => {
+    mocks.arguments = args;
+
+    await runActiveSource();
+
+    const encoded = mocks.processExecution.mock.lastCall?.[1].at(-1) ?? '';
+    expect(Buffer.from(encoded, 'base64').toString('utf8')).toBe(`${args.join('\0')}\0`);
+    expect(encoded).not.toContain('${');
     expect(mocks.executeTask).toHaveBeenCalledOnce();
   });
 });

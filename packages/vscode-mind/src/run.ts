@@ -9,6 +9,10 @@ export const DEFAULT_DOCKER_IMAGE = 'mind-docker:8.0.08';
 
 const SOURCE_DIR = '/source';
 const DOCKER_PLATFORM = 'linux/amd64';
+const MAX_RUN_ARGUMENTS = 256;
+const MAX_RUN_ARGUMENT_BYTES = 4 * 1024;
+// Base64 化しても約 22 KiB に収め、Windows で Docker の起動に使う引数の余裕を残す。
+const MAX_RUN_ARGUMENTS_BYTES = 16 * 1024;
 const execFileAsync = promisify(execFile);
 
 // Linux の O_PATH で実体だけを確保し、検証した同じファイルを標準入力として開く。
@@ -38,18 +42,56 @@ binary="$2"
 library="$3"
 input_hex="$4"
 input_runner="$5"
-shift 5
+arguments_base64="$6"
 
 work=$(mktemp -d)
 cp -- ./*.src "$work/"
 mindc "$work/$source_file" "$library"
 
-set -- mindrun "$work/$binary" "$@"
+set -- mindrun "$work/$binary"
+if [[ -n "$arguments_base64" ]]; then
+  arguments_file=$(mktemp "$work/arguments.XXXXXX")
+  printf '%s' "$arguments_base64" | base64 --decode > "$arguments_file"
+  while IFS= read -r -d '' argument; do
+    set -- "$@" "$argument"
+  done < "$arguments_file"
+fi
 if [[ -n "$input_hex" ]]; then
   exec perl -e "$input_runner" -- '${SOURCE_DIR}' "$input_hex" "$@"
 fi
 exec "$@"
 `;
+
+function encodeRunArguments(args: unknown): string {
+  if (!Array.isArray(args)) {
+    throw new Error('mind.run.arguments は文字列の配列で指定してください。');
+  }
+  if (args.length > MAX_RUN_ARGUMENTS) {
+    throw new Error(`mind.run.arguments の個数は ${MAX_RUN_ARGUMENTS} 個までです。`);
+  }
+  if (args.length === 0) return '';
+
+  let totalBytes = 0;
+  for (const [index, arg] of args.entries()) {
+    if (typeof arg !== 'string') {
+      throw new Error(`mind.run.arguments の ${index + 1} 個目を文字列で指定してください。`);
+    }
+    const bytes = Buffer.byteLength(arg, 'utf8');
+    if (bytes > MAX_RUN_ARGUMENT_BYTES) {
+      throw new Error(`mind.run.arguments の ${index + 1} 個目は UTF-8 で ${MAX_RUN_ARGUMENT_BYTES} バイトまでです。`);
+    }
+    if (arg.includes('\0')) {
+      throw new Error(`mind.run.arguments の ${index + 1} 個目に NUL 文字が含まれています。`);
+    }
+    totalBytes += bytes + 1; // 引数を区切る NUL も数える
+    if (totalBytes > MAX_RUN_ARGUMENTS_BYTES) {
+      throw new Error(`mind.run.arguments の合計は区切りを含め ${MAX_RUN_ARGUMENTS_BYTES} バイトまでです。`);
+    }
+  }
+
+  // VS Code のタスク変数として展開されないよう、区切りを含めて Base64 で渡す。
+  return Buffer.from(`${args.join('\0')}\0`, 'utf8').toString('base64');
+}
 
 function relativeInputPath(input: unknown, directory: string): string | null {
   if (typeof input !== 'string' || isAbsolute(input) || input.includes('\0')) return null;
@@ -120,7 +162,7 @@ export async function runActiveSource(): Promise<void> {
     const image = config.get<unknown>('compiler.docker.image', DEFAULT_DOCKER_IMAGE);
     const library = config.get<string>('library') ?? 'file';
     const runConfig = vscode.workspace.getConfiguration('mind.run', document.uri);
-    const args = runConfig.get<string[]>('arguments') ?? [];
+    const argumentsBase64 = encodeRunArguments(runConfig.get<unknown>('arguments', []));
     const inputPath = relativeInputPath(runConfig.get<unknown>('inputFile') ?? '', directory);
     if (inputPath === null) {
       void vscode.window.showWarningMessage(
@@ -164,7 +206,7 @@ export async function runActiveSource(): Promise<void> {
           '--mount', mount, '--workdir', SOURCE_DIR,
           // 確認後にタグの参照先が変わっても、同じイメージを起動する。
           '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
-          file, file.slice(0, -'.src'.length), library, inputHex, RUN_WITH_INPUT, ...args,
+          file, file.slice(0, -'.src'.length), library, inputHex, RUN_WITH_INPUT, argumentsBase64,
         ],
         // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
         { cwd: homedir() },
