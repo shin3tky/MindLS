@@ -5,10 +5,20 @@
 
 ## [未リリース]
 
+## [0.2.2] - 2026-12-01
+
 ### 追加
 
 - 同じファイルで `申請あり` と `申請なし` のように、正規化後の名前が重複する定数・変数を編集中に警告する。
-  後から書かれた名前に警告を付け、正規形と先に定義された名前・行番号を表示する。
+  後から書かれた名前に警告を付け、正規形と先に定義された名前・行番号を表示する。`条件コンパイル` の配下は対象外。
+  `mind.diagnostics.duplicateDefinitions` は既定で有効で、設定を `false` にすると警告を無効にできる。
+- 休憩時間の計算と出張旅費の承認ルールを Mind で記述したサンプルを `examples/` に追加した。
+
+### 変更
+
+- GitHub Actions の `Test` ワークフローのランナーを Ubuntu 26.04 に更新した。
+- VS Code 拡張の配布ツールが使う `minimatch` の固定バージョンを 11.0.10 に更新した。
+- リポジトリ直下の `.vscode/` を Git の追跡対象から外した。
 
 ## [0.2.1] - 2026-11-30
 
@@ -295,7 +305,8 @@ Mind のソースを VS Code で書くための最初の版です。Mind の配�
   （Linux 版は EUC-JP、Windows 版は Shift_JIS）
 - `Mind: Language Server を再起動する`
 
-[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.2.1...HEAD
+[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/shin3tky/MindLS/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/shin3tky/MindLS/compare/v0.1.6...v0.2.1
 [0.1.6]: https://github.com/shin3tky/MindLS/compare/v0.1.5...v0.1.6
 [0.1.5]: https://github.com/shin3tky/MindLS/compare/v0.1.4...v0.1.5

@@ -5,7 +5,7 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）の Language Server と VS Code 拡張です。構文ハイライト、補完、定義への移動、参照の検索、リネーム、診断を提供します。
 
-0.2.1 では、VS Code から Mind-Docker を使って `.src` をビルドし、統合ターミナルで実行できます。起動引数や標準入力ファイルも指定できます。[0.2.1 の変更履歴](CHANGELOG.md#021---2026-11-30)
+0.2.2 では、`申請あり` と `申請なし` のように、正規化すると同じ名前になる定数・変数の重複定義を編集中に警告します。[0.2.2 の変更履歴](CHANGELOG.md#022---2026-12-01)
 
 ## VS Code で使う
 
@@ -56,18 +56,15 @@ esbuild と Vitest の依存先である Rolldown は、OS と CPU アーキテ�
 
 ### 開発ホストを起動する
 
-1. リポジトリを VS Code で開き、初回は `npm ci` を実行します。
-2. **F5** を押すか、実行とデバッグから **「拡張を試す (Extension Development Host)」** を選びます。
-3. ビルド後に開発ホストが起動します。[`examples/hello.src`](examples/hello.src) を開き、ステータスバーの言語モードが **Mind** であることを確認します。
-
-[起動設定](.vscode/launch.json)は `packages/vscode-mind` を開発対象とし、`examples/` を開きます。サンプルの文字コードは UTF-8 です。[サンプル用設定](examples/.vscode/settings.json)で `*.src` を Mind に関連付けています。
-
-ターミナルから開発ホストを起動する場合は、リポジトリのルートで実行します。
+リポジトリのルートで次のコマンドを実行すると、`examples/` を開いた状態で拡張機能の開発ホストが起動します。
 
 ```sh
+npm ci
 npm run build
 code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 ```
+
+[`examples/hello.src`](examples/hello.src) を開き、ステータスバーの言語モードが **Mind** であることを確認します。[サンプル用設定](examples/.vscode/settings.json)では文字コードを UTF-8 に設定し、`*.src` を Mind に関連付けています。
 
 ### サンプルで動作を確かめる
 
@@ -92,6 +89,8 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 | `表示しないこと。` | 照合時に否定形の送り仮名が落ち、肯定形と同じ単語になります。 |
 
 [`examples/kidoairaku.src`](examples/kidoairaku.src) の `近傍Ｘの　要素数を` にある `要素数` をホバーすると、予約語の説明が表示されます。世代間隔を待つ単語は Mind の版ごとにコンパイル時に切り替わります。MindLS は、選択中の版で使われない方の単語に未定義の警告を出すことがあります。
+
+規則を Mind で記述するサンプルとして、労働時間に応じた休憩時間を計算する [`examples/kyukei.src`](examples/kyukei.src) と、出張旅費の承認者や宿泊料の支給額を求める [`examples/ryohi.src`](examples/ryohi.src) もあります。
 
 ### 喜怒哀楽ライフゲームを実行する
 
@@ -119,12 +118,12 @@ TypeScript の変更は `npm run build` でビルドします。継続して作�
 | `packages/vscode-mind/src/` | ビルド後、開発ホストで「開発者: ウィンドウの再読み込み」を実行します。 |
 | `packages/mind-core/`、`packages/mind-compiler/`、`packages/mind-language-server/` | ビルド後、コマンドパレットから **`Mind: Language Server を再起動する`** を実行します。 |
 | `packages/vscode-mind/syntaxes/` | 開発ホストで「開発者: ウィンドウの再読み込み」を実行します。 |
-| `packages/vscode-mind/package.json` の `contributes` | 開発ホストを閉じて F5 で開き直します。 |
+| `packages/vscode-mind/package.json` の `contributes` | 開発ホストを閉じて起動し直します。 |
 
 ### デバッグする
 
-- **拡張機能**は F5 で起動したデバッグセッションで調べます。[`extension.ts`](packages/vscode-mind/src/extension.ts) の `startLanguageServer` などにブレークポイントを置けます。
-- **Language Server** は別プロセスとして `--inspect=6019` 付きで起動します。開発ホストを起動した後、実行とデバッグで **「Language Server にアタッチ」** を選びます。**「拡張 + Language Server をまとめてデバッグ」** で両方を起動できます。
+- **拡張機能**を F5 でデバッグするには、手元の `.vscode/launch.json` に `packages/vscode-mind` を開発対象とする `extensionHost` の起動構成を用意します。[`extension.ts`](packages/vscode-mind/src/extension.ts) の `startLanguageServer` などにブレークポイントを置けます。
+- **Language Server** は拡張機能のデバッグ時に `--inspect=6019` 付きの別プロセスとして起動します。開発ホストで Mind のソースを開き、Node.js デバッガーをポート `6019` に接続します。
 - **LSP の通信**は `mind.trace.server` を `verbose` に設定すると、出力パネルの「Mind Language Server」で確認できます。
 
 サーバーが起動しない場合は、出力パネルと「開発者ツールの切り替え」で開くコンソールを確認してください。`packages/mind-language-server/dist/cli.js` がなければ `npm run build` を実行します。言語モードが **Plain Text** の場合は、ワークスペースの文字コードと関連付けを設定するコマンドを実行してください。
@@ -147,9 +146,9 @@ node packages/mind-language-server/dist/cli.js --stdio
 
 `@types/vscode` は `engines.vscode` の下限と同じ **1.91.0** に固定しています。対応下限を引き上げる場合は、両方を同じ PR で更新します。
 
-0.1.5 では `vscode-languageclient` 12.0.0 と `vscode-languageserver` 11.0.2 が共通の LSP プロトコル 3.18.7 と JSON-RPC 10.0.2 を使います。クライアントの glob パターン検証は上流で `minimatch` 11 に対応し、インストール時の互換性パッチを削除しました。`minimatch` 10 系を要求する `@vscode/vsce` 4.1.1 には、[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) への対策として `11.0.9` の override を適用しています。
+`vscode-languageclient` 12.0.0 と `vscode-languageserver` 11.0.2 は共通の LSP プロトコル 3.18.7 と JSON-RPC 10.0.2 を使います。クライアントの glob パターン検証は `minimatch` 11 に対応しています。`minimatch` 10 系を要求する `@vscode/vsce` 4.1.1 には `11.0.10` の override を適用しています。[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
 
-GitHub Actions の [Test](.github/workflows/test.yml) は、PR・マージキュー・`main` への push・手動実行で `npm run typecheck` と `npm test` を実行し、配布用バンドルが起動するかも確かめます。Node.js は `engines.node` の下限（26.5.0）と 26 系列の最新の 2 つです。Mind の配布物と Docker は使わないので、公式サンプルと実コンパイラを使うテストは飛ばします。
+GitHub Actions の [Test](.github/workflows/test.yml) は Ubuntu 26.04 上で動きます。PR・マージキュー・`main` への push・手動実行で `npm run typecheck` と `npm test` を実行し、配布用バンドルが起動するかも確かめます。Node.js は `engines.node` の下限（26.5.0）と 26 系列の最新の 2 つです。Mind の配布物と Docker は使わないので、公式サンプルと実コンパイラを使うテストは飛ばします。
 
 GitHub Actions の [OSV-Scanner](.github/workflows/osv-scanner.yml) は、PR とマージキューで依存関係の差分を、`main` への push・毎週月曜日・手動実行で依存関係全体を検査します。結果は GitHub の Code scanning に登録されます。依存の更新には Dependabot と Renovate を使っています。
 
@@ -203,12 +202,12 @@ npm test
 npm run package
 ```
 
-`npm run package` は、拡張機能と Language Server を esbuild でバンドルし、`dist/vscode-mind-0.2.1.vsix` を生成します。VSIX には配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。バンドルだけを作る場合は `npm run bundle` を実行します。
+`npm run package` は、拡張機能と Language Server を esbuild でバンドルし、`dist/vscode-mind-0.2.2.vsix` を生成します。VSIX には配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。バンドルだけを作る場合は `npm run bundle` を実行します。
 
 VSIX を VS Code にインストールし、サンプルで動作を確認します。
 
 ```sh
-code --install-extension dist/vscode-mind-0.2.1.vsix
+code --install-extension dist/vscode-mind-0.2.2.vsix
 ```
 
 ### リリース前の確認
@@ -216,7 +215,7 @@ code --install-extension dist/vscode-mind-0.2.1.vsix
 1. `packages/vscode-mind/package.json` と `package-lock.json` の拡張機能のバージョンをそろえます。
 2. ルートと `packages/vscode-mind/` の CHANGELOG を同じ内容にそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
 3. VSIX のマニフェストと、同梱される `readme.md`、`changelog.md`、辞書、バンドルを確認します。
-4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.2.1 の場合は `v0.2.1`）を付けて push します。
+4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.2.2 の場合は `v0.2.2`）を付けて push します。
 
 ### Marketplace に公開する
 
@@ -225,12 +224,12 @@ code --install-extension dist/vscode-mind-0.2.1.vsix
 動作確認済みの VSIX は、パブリッシャー管理画面からアップロードできます。CLI を使う場合は、公開用の認証を設定したうえで `--packagePath` に確認済みのファイルを指定します。
 
 ```sh
-npx vsce publish --packagePath dist/vscode-mind-0.2.1.vsix
+npx vsce publish --packagePath dist/vscode-mind-0.2.2.vsix
 ```
 
 現在のソースからパッケージを生成して公開する場合は `npm run release` を使います。
 
-GitHub Actions からの公開には Trusted Publishing（OIDC）、Azure Pipelines からの公開には Microsoft Entra ID が使えます。グローバル PAT の廃止日は 2026 年 12 月 1 日です。[VS Code の公開ガイド](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)、[Azure DevOps の廃止案内](https://learn.microsoft.com/en-us/azure/devops/release-notes/2026/general/sprint-270-update)
+GitHub Actions からの公開には Trusted Publishing（OIDC）、Azure Pipelines からの公開には Microsoft Entra ID が使えます。Azure DevOps Services のグローバル PAT の廃止予定日は 2027 年 1 月 27 日です。[VS Code の公開ガイド](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)、[Azure DevOps の廃止案内](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/)
 
 ## ライセンス
 
