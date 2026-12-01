@@ -65,15 +65,11 @@ import {
 import { EMPTY_IMPORTS, WorkspaceIndex } from './workspace.ts';
 import type { ImportedSymbols } from './workspace.ts';
 
-/**
- * 診断の設定。既定値はここが唯一の出どころで、拡張の package.json とそろえてある。
- *
- * `undefinedWords` だけ既定 false。`"x.src"を　コンパイル。` で取り込まれる
- * 他ファイルの単語をまだ追えないので、複数ファイルのプログラムでは誤検出になる。
- */
+/** 診断の設定。既定値は拡張の package.json とそろえる。 */
 interface DiagnosticSettings {
   undefinedWords: boolean;
   forwardReferences: boolean;
+  duplicateDefinitions: boolean;
   negativeForms: boolean;
   commentParens: boolean;
 }
@@ -100,6 +96,7 @@ const DEFAULT_COMPILER: CompilerSettings = {
 const DEFAULT_DIAGNOSTICS: DiagnosticSettings = {
   undefinedWords: true,
   forwardReferences: true,
+  duplicateDefinitions: true,
   negativeForms: true,
   commentParens: true,
 };
@@ -236,6 +233,7 @@ export function startServer(connection: Connection = createConnection(ProposedFe
         // 見えていない語彙があるとみなして黙る
         (imports.files.length > 1 || hasEntryPoint(parsed)),
       forwardReferences: diagnosticSettings.forwardReferences,
+      duplicateDefinitions: diagnosticSettings.duplicateDefinitions,
       negativeForms: diagnosticSettings.negativeForms,
       commentParens: diagnosticSettings.commentParens,
     };

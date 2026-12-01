@@ -124,6 +124,16 @@ export const ATTRIBUTE_WORDS: ReadonlySet<string> = new Set([
 export const VISIBILITY_LOCAL = n('ローカル');
 export const VISIBILITY_GLOBAL = n('グローバル');
 
+export const EXISTENCE_TESTS: ReadonlySet<string> = new Set([
+  n('定義済条件コンパイル'),
+  n('未定義条件コンパイル'),
+]);
+export const CONDITIONAL_COMPILATION_OPEN: ReadonlySet<string> = new Set([
+  n('条件コンパイル'),
+  ...EXISTENCE_TESTS,
+]);
+export const CONDITIONAL_COMPILATION_CLOSE = n('条件コンパイル終り');
+
 const CASE_SPEC = BLOCK_SPECS.find((s) => s.kind === 'case')!;
 const CONDITIONAL_SPEC = BLOCK_SPECS.find((s) => s.kind === 'conditional')!;
 

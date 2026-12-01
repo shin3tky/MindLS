@@ -220,6 +220,40 @@ describe('診断の配線（実プロセス）', () => {
     await client.dispose();
   }, 20_000);
 
+  it('重複定義を開くと警告し、保存せずに名前を直すと警告が消える', async () => {
+    const client = new LspClient();
+    try {
+      await client.initialize();
+      const uri = 'file:///tmp/duplicate-definition.src';
+      client.openDocument(uri, '申請ありは　定数　１。\n申請なしは　定数　０。');
+      expect(await client.waitForNotification('textDocument/publishDiagnostics')).toMatchObject({
+        uri,
+        diagnostics: [{
+          code: 'duplicate-definition',
+          severity: 2, // DiagnosticSeverity.Warning
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } },
+        }],
+      });
+
+      await client.request('textDocument/documentSymbol', { textDocument: { uri } });
+      client.drainNotifications('textDocument/publishDiagnostics');
+      client.notify('textDocument/didChange', {
+        textDocument: { uri, version: 2 },
+        contentChanges: [{
+          range: { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } },
+          text: '無申請',
+        }],
+      });
+      expect(await client.waitForNotification('textDocument/publishDiagnostics')).toMatchObject({
+        uri,
+        version: 2,
+        diagnostics: [],
+      });
+    } finally {
+      await client.dispose();
+    }
+  }, 20_000);
+
   it('initializationOptions で未定義単語を切れる', async () => {
     const client = new LspClient();
     await client.initialize({ diagnostics: { undefinedWords: false } });

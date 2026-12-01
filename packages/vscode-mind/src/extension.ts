@@ -74,6 +74,7 @@ function diagnosticSettings(): Record<string, boolean> {
   return {
     undefinedWords: config.get<boolean>('diagnostics.undefinedWords') ?? true,
     forwardReferences: config.get<boolean>('diagnostics.forwardReferences') ?? true,
+    duplicateDefinitions: config.get<boolean>('diagnostics.duplicateDefinitions') ?? true,
     negativeForms: config.get<boolean>('diagnostics.negativeForms') ?? true,
     commentParens: config.get<boolean>('diagnostics.commentParens') ?? true,
   };

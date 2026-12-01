@@ -9,10 +9,18 @@
  * したがって **誤検出しないこと**を確度より優先し、確信の持てないものは既定で無効にする。
  */
 
-import { ATTRIBUTE_WORDS, blockRoleOf, DECLARATION_KEYWORDS, DEFINITION_KEYWORDS } from './keywords.ts';
+import {
+  ATTRIBUTE_WORDS,
+  blockRoleOf,
+  CONDITIONAL_COMPILATION_CLOSE,
+  CONDITIONAL_COMPILATION_OPEN,
+  DECLARATION_KEYWORDS,
+  DEFINITION_KEYWORDS,
+  EXISTENCE_TESTS,
+} from './keywords.ts';
 import { isHiragana, negativeFormOf, normalize, PARTICLES } from './normalizer.ts';
 import type { WordNormalizationOptions } from './normalizer.ts';
-import type { ParseResult } from './parser.ts';
+import type { Definition, ParseResult, WordRef } from './parser.ts';
 import { isReserved } from './reserved.ts';
 import type { StdlibIndex } from './stdlib.ts';
 import { comparePosition, containsPosition } from './queries.ts';
@@ -22,6 +30,7 @@ import type { Position, Range, Token } from './types.ts';
 export type AnalysisDiagnosticCode =
   | 'undefined-word'
   | 'forward-reference'
+  | 'duplicate-definition'
   | 'negative-form'
   | 'comment-paren-needs-space';
 
@@ -44,6 +53,8 @@ export interface AnalyzeOptions {
   readonly undefinedWords?: boolean;
   /** 定義より前での参照を報告する。既定 true */
   readonly forwardReferences?: boolean;
+  /** 正規化後に同じ名前になる定数・変数の定義を報告する。既定 true */
+  readonly duplicateDefinitions?: boolean;
   /** 否定形の送り仮名を報告する。既定 true */
   readonly negativeForms?: boolean;
   /** `（ ）` コメントの空白不足を報告する。既定 true */
@@ -112,7 +123,7 @@ export function analyze(
   table: SymbolTable,
   options: AnalyzeOptions = {},
 ): AnalysisDiagnostic[] {
-  const out: AnalysisDiagnostic[] = [];
+  const out = options.duplicateDefinitions === false ? [] : duplicateDefinitions(result);
   const headers = headerLines(result);
   const end = result.endOfCompilation;
   const existenceTests = existenceTestOperands(result);
@@ -196,8 +207,63 @@ export function analyze(
   return out;
 }
 
-/** 単語の有無だけを問うコンパイラ指示（正規形）。`定義済み条件コンパイル` も送り仮名が落ちて同じになる */
-const EXISTENCE_TESTS = new Set(['定義済条件コンパイル', '未定義条件コンパイル']);
+const DATA_KINDS = new Set([
+  '定数', '数値', '文字列定数', '変数', '小数変数', 'ワード変数', 'バイト変数', '文字列', '文字列実体',
+]);
+
+function duplicateDefinitions(result: ParseResult): AnalysisDiagnostic[] {
+  const declarations: { name: WordRef; owner: Definition | null }[] = [];
+  for (const { name, kind } of result.declarations) {
+    if (DATA_KINDS.has(kind.replace(/配列$/, ''))) declarations.push({ name, owner: null });
+  }
+  for (const owner of result.definitions) {
+    for (const { name, kind } of owner.locals) {
+      if (DATA_KINDS.has(kind.replace(/配列$/, ''))) declarations.push({ name, owner });
+    }
+  }
+  declarations.sort((a, b) => comparePosition(a.name.range.start, b.name.range.start));
+
+  const fileDefinitions = new Map<string, WordRef>();
+  let currentOwner: Definition | null = null;
+  const localDefinitions = new Map<string, WordRef>();
+  let tokenIndex = 0;
+  let conditionalDepth = 0;
+  const out: AnalysisDiagnostic[] = [];
+
+  for (const { name, owner } of declarations) {
+    while (tokenIndex < result.tokens.length) {
+      const token = result.tokens[tokenIndex]!;
+      if (comparePosition(token.range.start, name.range.start) >= 0) break;
+      tokenIndex++;
+      if (token.kind !== 'word') continue;
+      if (CONDITIONAL_COMPILATION_OPEN.has(token.normalized)) conditionalDepth++;
+      if (token.normalized === CONDITIONAL_COMPILATION_CLOSE) conditionalDepth = Math.max(0, conditionalDepth - 1);
+    }
+    // 条件が成立するかは実コンパイラに依存する。
+    if (conditionalDepth > 0 || name.normalized === '') continue;
+
+    if (owner !== currentOwner) {
+      localDefinitions.clear();
+      currentOwner = owner;
+    }
+    // 局所変数の宣言時点で既にあるファイル直下の名前も衝突する。
+    const first = fileDefinitions.get(name.normalized) ?? localDefinitions.get(name.normalized);
+    if (first === undefined) {
+      const scope = owner === null ? fileDefinitions : localDefinitions;
+      scope.set(name.normalized, name);
+      continue;
+    }
+
+    out.push({
+      message: `\`${name.raw}\` は正規化すると \`${name.normalized}\` になり、${first.range.start.line + 1} 行目の \`${first.raw}\` と重複します`,
+      range: name.range,
+      severity: 'warning',
+      code: 'duplicate-definition',
+    });
+  }
+
+  return out;
+}
 
 /**
  * `定義済条件コンパイル　Ｘ。` `未定義条件コンパイル　Ｘ。` の Ｘ。

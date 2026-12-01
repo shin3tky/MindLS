@@ -120,6 +120,11 @@
           "default": true,
           "description": "定義より前で引用している単語を指摘する。Mind は前方参照できず、`仮定義` が要る。"
         },
+        "mind.diagnostics.duplicateDefinitions": {
+          "type": "boolean",
+          "default": true,
+          "description": "同じファイルで正規化後の名前が重複する定数・変数の定義を指摘する。"
+        },
         "mind.diagnostics.negativeForms": {
           "type": "boolean",
           "default": true,

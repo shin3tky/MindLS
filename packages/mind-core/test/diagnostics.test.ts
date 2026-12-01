@@ -161,6 +161,82 @@ describe('定義より前での参照', () => {
   });
 });
 
+describe('正規化後の重複定義', () => {
+  const constants = '申請ありは　定数　１。\n申請なしは　定数　０。';
+
+  it('重複した名前だけに警告を付け、最初の名前と正規形を表示する', () => {
+    expect(run(constants)).toEqual([
+      {
+        code: 'duplicate-definition',
+        severity: 'warning',
+        message: '`申請なし` は正規化すると `申請` になり、1 行目の `申請あり` と重複します',
+        range: { start: { line: 1, character: 0 }, end: { line: 1, character: 4 } },
+      },
+    ]);
+  });
+
+  it('同じ表記の名前や、定数と変数の組み合わせでも報告する', () => {
+    const src = '申請は　定数　１。\n申請は　変数。';
+    expect(codes(src)).toEqual(['duplicate-definition']);
+  });
+
+  it('同じ処理単語の局所変数と、先にあるファイル直下の定義との衝突を報告する', () => {
+    const src = [
+      '申請ありは　定数　１。',
+      'メインとは',
+      '　申請なしは　変数',
+      '　控えありは　変数',
+      '　控えなしは　変数',
+      '　申請ありを　数値表示すること。',
+    ].join('\n');
+    expect(run(src)).toMatchObject([
+      { code: 'duplicate-definition', range: { start: { line: 2, character: 1 } } },
+      { code: 'duplicate-definition', range: { start: { line: 4, character: 1 } } },
+    ]);
+  });
+
+  it('別の処理単語の局所変数や、局所宣言の後で定義されたファイル直下の定数とは衝突しない', () => {
+    const src = [
+      '補助とは',
+      '　申請ありは　変数',
+      '　申請ありを　数値表示すること。',
+      'メインとは',
+      '　申請なしは　変数',
+      '　申請なしを　数値表示すること。',
+      '申請済みは　定数　１。',
+      '申請は　定数　０。',
+    ].join('\n');
+    expect(codes(src)).toEqual([]);
+  });
+
+  it('入れ子の条件コンパイルの内側を除き、外側の重複は報告する', () => {
+    const src = [
+      '申請ありは　定数　１。',
+      '未定義条件コンパイル　申請。',
+      '　条件コンパイル　０。',
+      '申請なしは　定数　０。',
+      '　条件コンパイル終り。',
+      '申請なしは　定数　０。',
+      '条件コンパイル終り。',
+      '申請なしは　定数　０。',
+    ].join('\n');
+    expect(run(src)).toMatchObject([
+      { code: 'duplicate-definition', range: { start: { line: 7, character: 0 } } },
+    ]);
+  });
+
+  it('配布物ごとの半角カナの照合規則を使う', () => {
+    const src = 'フラグは　数値配列　１。\nﾌﾗｸﾞは　数値配列　０。';
+    expect(codes(src)).toEqual(['duplicate-definition']);
+    expect(run(src, {}, { foldHalfwidthKana: false })).toEqual([]);
+  });
+
+  it('終り。以降は報告せず、設定で警告を切れる', () => {
+    expect(codes(constants.replace('\n', '\n終り。\n'))).toEqual([]);
+    expect(codes(constants, { duplicateDefinitions: false })).toEqual([]);
+  });
+});
+
 describe('否定形の送り仮名', () => {
   it('否定は照合前に落ちるので報告する', () => {
     const [d] = run('メインとは\n　表示しないこと。');
