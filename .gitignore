@@ -24,6 +24,9 @@ vendor/*.zip
 # VS Code 拡張のパッケージ
 *.vsix
 
+# 手元の VS Code ワークスペース設定
+/.vscode/
+
 .DS_Store
 
 # 公式サンプルの展開先（再配布しない。tools/extract-samples.ts で作る）
