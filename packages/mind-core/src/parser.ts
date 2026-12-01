@@ -14,6 +14,8 @@ import {
   ARRAY_SUFFIX,
   ATTRIBUTE_WORDS,
   blockRoleOf,
+  CONDITIONAL_COMPILATION_CLOSE,
+  CONDITIONAL_COMPILATION_OPEN,
   DECLARATION_KEYWORDS,
   DEFINITION_KEYWORDS,
   STRUCT_KEYWORDS,
@@ -491,9 +493,7 @@ const BODY_MARKER = normalize('本体');
  *   　　…
  *   　　。
  */
-const CONDITIONAL_DIRECTIVES = new Set(
-  ['条件コンパイル', '定義済条件コンパイル', '未定義条件コンパイル', '条件コンパイル終り'].map((word) => normalize(word)),
-);
+const CONDITIONAL_DIRECTIVES = new Set([...CONDITIONAL_COMPILATION_OPEN, CONDITIONAL_COMPILATION_CLOSE]);
 const BLOCK_INDEX = new Map(SPECS.map((s, i) => [s, i] as const));
 
 /**
