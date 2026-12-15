@@ -5,6 +5,36 @@
 
 ## [未リリース]
 
+## [0.3.1] - 2026-12-15
+
+### 追加
+
+- Windows 上のネイティブな Mind 9 に対応した。`mind.compiler.enabled` を有効にすると、`.src` の保存時に
+  実コンパイラで検査し、VS Code の「問題」パネルに診断を表示する。メインソースの診断から、同じフォルダーにある
+  副ソースのエラー箇所へ移動できる。
+- Windows でも **`Mind: ビルドして実行`** が使えるようになった。統合ターミナルへの日本語出力と対話入力に対応し、
+  `mind.run.arguments` の引数と `mind.run.inputFile` の UTF-8 ファイルをプログラムに渡せる。
+- Windows のユーザー設定に `mind.compiler.windows.home` を追加した。設定が空欄なら `MIND9_HOME` を参照し、
+  両方が空欄なら `PATH` から Mind 9 を探す。`usemind.bat` で設定した環境も利用できる。
+- Windows のコンパイルでは、UTF-8 または Shift_JIS（CP932）のソースを読み取る。コンパイルの生成物は一時フォルダーに
+  作成し、検査または実行の終了時に削除する。
+
+### 変更
+
+- 保存時の検査とビルド・実行の処理系を、拡張ホストの OS に合わせて選ぶ。Windows では Mind 9 を直接起動し、
+  macOS・Linux では Mind-Docker の Mind 8 for Linux を使う。
+- `mind.distribution` の既定値を `auto` にした。編集時の辞書と単語の照合規則は、Windows では `windows-9`、
+  macOS・Linux では `linux-8` に従う。編集用の配布物は引き続き明示指定できる。
+- VS Code のワークスペースの信頼設定を、保存時の検査にも適用する。保存時の検査は `mind.compiler.enabled` で設定し、
+  既定値は `false`。
+- VS Code 拡張の配布に使う `minimatch` の固定バージョンを 11.0.13 に更新した。`vscode-textmate` を
+  9.4.1、`@types/node` を 26.6.12、CI で使う `actions/setup-node` を 7.2.0 に更新した。
+
+### 修正
+
+- Windows でも配布用バンドルを作成できるよう、Node.js から TypeScript の CLI を直接起動するようにした。
+- コンパイラの検査中に文書や設定が更新された場合に、古いコンパイル結果で最新の診断が上書きされる問題を修正した。
+
 ## [0.2.2] - 2026-12-01
 
 ### 追加
@@ -305,7 +335,8 @@ Mind のソースを VS Code で書くための最初の版です。Mind の配�
   （Linux 版は EUC-JP、Windows 版は Shift_JIS）
 - `Mind: Language Server を再起動する`
 
-[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.2.2...HEAD
+[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/shin3tky/MindLS/compare/v0.2.2...v0.3.1
 [0.2.2]: https://github.com/shin3tky/MindLS/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/shin3tky/MindLS/compare/v0.1.6...v0.2.1
 [0.1.6]: https://github.com/shin3tky/MindLS/compare/v0.1.5...v0.1.6

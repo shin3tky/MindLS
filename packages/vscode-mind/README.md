@@ -2,6 +2,8 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）を VS Code で編集するための拡張機能です。**VS Code 1.91.0 以上**で動作します。構文ハイライトや診断などの標準機能は Mind の配布物や Docker なしで使えます。
 
+0.3.1 から、Windows ではネイティブの Mind 9 で保存時のチェックとビルド・実行ができます。macOS・Linux では Mind-Docker の Mind 8 for Linux を使います。[0.3.1 の変更履歴](CHANGELOG.md#031---2026-12-15)
+
 ## はじめに
 
 1. `.src` または `.mnd` ファイルがあるフォルダーを VS Code で開きます。
@@ -12,7 +14,7 @@
 | Windows | `windows-9` | Shift_JIS | 9.05（大域 1,241 語） |
 | macOS・Linux | `linux-8` | EUC-JP | 8.0.08（大域 1,226 語） |
 
-コマンドは選んだ文字コードを Mind 言語の `files.encoding` に設定し、`*.src` を Mind に関連付けます。変換ラッパーを使う構成では UTF-8 を選べます。ステータスバーの言語モードが **Mind** になっていることを確認してください。
+コマンドは選んだ文字コードを Mind 言語の `files.encoding` に設定し、`*.src` を Mind に関連付けます。UTF-8 のソースを使うワークスペースでは、文字コードの候補から UTF-8 を選べます。ステータスバーの言語モードが **Mind** になっていることを確認してください。
 
 ## エディター機能
 
@@ -70,30 +72,33 @@
 | Windows | ネイティブの Mind 9 |
 | macOS・Linux（WSL を含む） | Mind-Docker の Mind 8 for Linux |
 
+拡張の設定 `mind.distribution` は編集用の辞書、半角カナの照合規則、文字コード設定コマンドの初期値に使われます。OS に合わせて選ぶ場合は、既定値の `auto` を使います。
+
 ### Windows 版 Mind 9 の準備
 
-Windows 版 Mind 9 を展開します。コマンド プロンプトで `usemind.bat` を実行し、その環境から VS Code を起動するか、VS Code のユーザー設定に Mind 9 のフォルダーを指定します。
+Windows 版 Mind 9 を展開し、VS Code の **ユーザー設定**で `mind.compiler.windows.home` に `bin` と `lib` が入ったフォルダーの絶対パスを指定します。例えば `D:\Mind9` に展開した場合は、`settings.json` に次のように書きます。
 
 ```json
 {
-  "mind.compiler.windows.home": "D:\\Mind9",
-  "mind.compiler.enabled": true
+  "mind.compiler.windows.home": "D:\\Mind9"
 }
 ```
 
-`mind.compiler.windows.home` には `bin` と `lib` を含むフォルダーの絶対パスを指定します。空欄の場合、拡張は環境変数 `MIND9_HOME`、次に `PATH` 上の Mind 9 を探します。
+この設定が空欄なら、拡張は環境変数 `MIND9_HOME` を参照します。どちらも空欄の場合は `PATH` 上の Mind 9 を探します。コマンド プロンプトで配布物の `usemind.bat` を実行し、その環境から VS Code を起動する方法も使えます。
 
-### Mind-Docker の準備
+0.2.2 から Windows 環境を更新する場合は、上の手順で Mind 9 を準備してください。`mind.compiler.docker.image` は Docker を使うホストで参照されます。
+
+### macOS・Linux で Mind-Docker を準備する
 
 1. Docker を起動します。
 2. Mind-Docker の `vendor/` に Mind 8 for Linux の配布物を配置します。
-3. Mind-Docker のルートで `make build` を実行し、`mind-docker:8.0.08` イメージを作ります。
+3. Mind-Docker のルートで `make build` を実行して、ローカルに `mind-docker:8.0.08` イメージを作ります。Apple Silicon の macOS も `linux/amd64` 用のイメージを使います。
 
 [Mind-Docker のセットアップ手順](https://github.com/shin3tky/Mind-Docker#必要なもの)
 
 ## 実コンパイラで検査する（任意）
 
-処理系の準備ができたら、信頼済みワークスペースで `mind.compiler.enabled` を `true` にすると、`.src` の保存時に実コンパイラで検査できます。拡張機能の静的解析に加え、コンパイラが検出した型や助詞などの問題も表示します。
+処理系の準備ができたら、信頼済みワークスペースで `mind.compiler.enabled` を `true` にし、`.src` を保存します。実コンパイラが検出した問題は、VS Code の「問題」パネルに `mind (コンパイラ)` として表示されます。編集中の静的診断は保存前から利用できます。
 
 Windows 版では、UTF-8 または Shift_JIS（CP932）のソースを一時フォルダーでコンパイルします。副ソースの問題は、保存したソースの診断から該当箇所を開けます。Docker 版では、ソースを読み取り専用でマウントし、コンテナ内の一時領域でコンパイルします。
 
@@ -101,13 +106,18 @@ Windows 版では、UTF-8 または Shift_JIS（CP932）のソースを一時フ
 
 信頼済みワークスペースで `.src` を開き、エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。ビルド・実行は `mind.compiler.enabled` の値にかかわらず使えます。
 
-拡張機能は未保存のソースを保存してからビルドします。ビルドに成功するとプログラムを起動し、コンソールの入出力は統合ターミナルで扱えます。
+例えば、次の内容を `hello.src` に保存して実行すると、統合ターミナルに `こんにちは、Mind` と表示されます。入力待ちのプログラムには同じターミナルから入力できます。
 
-Windows 版では、元のソースフォルダーを作業ディレクトリとして実行します。コンパイルの生成物は一時フォルダーに作られ、実行後に削除されます。ソースには UTF-8 と Shift_JIS を使えます。
+```text
+メインとは
+　「こんにちは、Mind」を　一行表示すること。
+```
+
+Windows 版では、元のソースフォルダーを作業ディレクトリとして実行します。一時フォルダーにコンパイルの生成物を置き、実行後に削除します。UTF-8 のソースは、コンパイル時に Shift_JIS（CP932）へ変換します。メインソースは `.src` で終わる名前にし、その前の名前ではドットを避け、先頭に空白や `-` を置かないでください。
 
 Docker 版では、ソースに UTF-8 と EUC-JP を使えます。ファイル名の `.src` より前には半角英数字、`_`、`-` を使い、先頭には半角英数字か `_` を指定します。ソースフォルダーは読み取り専用でマウントされ、生成物は実行後にコンテナとともに削除されます。拡張機能はローカルの `linux/amd64` イメージを確認し、その ID で起動します。既定のイメージは `mind-docker:8.0.08` です。
 
-`mind.run.arguments` と `mind.run.inputFile` で、引数と標準入力を指定できます。例えば `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
+`mind.run.arguments` と `mind.run.inputFile` で、引数と標準入力を指定できます。入力ファイルは UTF-8 で保存し、ソースフォルダーからの相対パスを指定します。例えば、リポジトリにある `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
 
 ```json
 {
@@ -116,7 +126,7 @@ Docker 版では、ソースに UTF-8 と EUC-JP を使えます。ファイル�
 }
 ```
 
-独自イメージを使う場合、起動引数の受け渡しには `base64` と `iconv` が必要です。標準入力ファイルを使う場合は Perl と `/proc/self/fd` が必要です。
+独自の Docker イメージを使う場合、起動引数の受け渡しには `base64` と `iconv` が必要です。標準入力ファイルを使う場合は Perl と `/proc/self/fd` が必要です。
 
 ### 複数ファイルをビルドして実行する
 
@@ -145,7 +155,7 @@ Docker 版では、ソースに UTF-8 と EUC-JP を使えます。ファイル�
 | `mind.diagnostics.duplicateDefinitions` | `true` | 同じファイルで正規化後の名前が重複する定数・変数の定義を指摘します。`条件コンパイル` の配下は対象外です。 |
 | `mind.diagnostics.negativeForms` | `true` | [否定形の送り仮名](#否定形の送り仮名)を指摘します。 |
 | `mind.diagnostics.commentParens` | `true` | 空白の不足でコメントとして扱われない `（ ）` を指摘します。 |
-| `mind.compiler.enabled` | `false` | 保存時に選択した実コンパイラで検査するかを指定します。 |
+| `mind.compiler.enabled` | `false` | 保存時にホスト OS に対応する実コンパイラで検査するかを指定します。 |
 | `mind.compiler.windows.home` | `""` | Windows 版 Mind 9 のフォルダーをユーザー設定で指定します。 |
 | `mind.compiler.docker.image` | `mind-docker:8.0.08` | 実コンパイラでの検査とビルド・実行に使う Docker イメージをユーザー設定で指定します。 |
 | `mind.run.arguments` | `[]` | プログラムに渡す引数を最大 256 個指定できます。UTF-8 で 1 個 4,096 バイト、区切りを含めて合計 16,384 バイトまでです。NUL 文字や処理系の文字コードに変換できない文字を含む値はエラーになります。 |
