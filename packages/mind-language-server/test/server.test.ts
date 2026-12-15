@@ -170,7 +170,7 @@ describe('Language Server（実プロセス）', () => {
     expect(hover.contents.value).toContain('・  →  ・');
   }, 20_000);
 
-  it('標準単語のホバーは出典を示す', async () => {
+  it('標準単語のホバーはホスト OS に合った出典を示す', async () => {
     const line = lineOf('一行表示すること');
     const hover = (await client.request('textDocument/hover', {
       textDocument: { uri: URI },
@@ -179,8 +179,8 @@ describe('Language Server（実プロセス）', () => {
 
     expect(hover?.contents.value).toContain('**一行表示**');
     expect(hover?.contents.value).toContain('標準ライブラリ file');
-    // 既定の配布物は Mind 9 for Windows
-    expect(hover?.contents.value).toContain('Mind 9 for Windows');
+    const expectedDistribution = process.platform === 'win32' ? 'Mind 9 for Windows' : 'Mind 8 for Linux';
+    expect(hover?.contents.value).toContain(expectedDistribution);
   }, 20_000);
 
   it('公式サンプルでも定義ジャンプが効く', async () => {
