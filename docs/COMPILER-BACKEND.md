@@ -1,27 +1,29 @@
 # 実 Mind コンパイラとの結合
 
-Language Server が実処理系をどう使うか、そして**どこまで使わないか**を決めた文書。
+MindLS は編集中の解析、保存時の検査、ビルド・実行を次の入口で扱う。
+
+| 入口 | 担当 | 処理 |
+|---|---|---|
+| 開く・編集する | `mind-language-server` → `mind-core` | 文書と辞書から補完、ホバー、静的診断を計算する |
+| `.src` を保存する | `mind-language-server` → `mind-compiler` | `mind.compiler.enabled` が有効なら、実コンパイラで検査し、`.inf` の診断を静的診断に追加する |
+| **Mind: ビルドして実行** | `vscode-mind` → VS Code のプロセスタスク | 開いている変更済みソースを保存し、選んだ処理系でビルドして起動する |
+
+保存時の検査とビルド・実行は、Windows でネイティブの Mind 9、macOS・Linux で Mind-Docker の Mind 8 for Linux を使う。`mind.distribution` の既定値 `auto` は、ホスト OS に合わせて編集用の辞書と単語の照合規則を選ぶ。VS Code での保存時検査と実行にはワークスペースの信頼が必要。
 
 ---
 
-## 0. 結論
+## Windows 版 Mind 9 の呼び出し
 
-**MindLS は Mind の Docker 環境のソースを持たない。** 処理系は
-[Mind-Docker](https://github.com/shin3tky/Mind-Docker) が提供し、
-MindLS はそのイメージと CLI 契約だけに依存する。
+1. ユーザー設定 `mind.compiler.windows.home`、環境変数 `MIND9_HOME`、`PATH` の順に Mind 9 を探す。`usemind.bat` が設定する `bin` と `MLIBPATH`（`lib`）を子プロセスに渡す。
+2. 対象ソースと同じフォルダーから取り込む副ソースを、処理ごとの一時フォルダーに写す。UTF-8 は Shift_JIS（CP932）へ変換し、Shift_JIS のソースはそのバイト列を使う。
+3. 一時フォルダーで `mind.exe <base> <library>` を呼ぶ。`.inf` があれば Shift_JIS として復号し、元のソースを指す診断に変換する。副ソースは保存元の診断に関連位置を付ける。
+4. 実行タスクでは、拡張ホストが実行用プロセスを起動して、入出力を VS Code の統合ターミナルに中継する。実行用プロセスは `mhist.exe` が示すランタイムに生成した M コードと引数を渡す。コンソール入出力は UTF-8 と Shift_JIS の間で変換する。
 
-依存の範囲はここまで。
+実行時の作業ディレクトリは元のソースフォルダー。コンパイルの生成物は一時フォルダーに置き、チェックまたは実行の終了時に削除する。実機テストは Windows で `TEST_MIND9_HOME` に Mind 9 のフォルダーを指定し、`npm run bundle` と `npm test` を実行する。
 
-| いつ | Docker | 何のため |
-|---|---|---|
-| 辞書生成（`npm run gen:stdlib`） | **不要** | 配布物 (`.tgz`) から直接取り出す |
-| `.inf` コーパスの収集（`tools/collect-inf.sh`） | 必要（手で 1 回） | 書式の確定と、診断の答え合わせ。結果はコミットしてある |
-| 実コンパイラ診断（`mind.compiler.enabled`） | 必要（**既定は無効**） | `.inf` を読んで診断を出す |
-| テスト（`npm test`） | **不要** | 要るものはすべて生成物としてコミットしてある |
-| 拡張の利用者 | **不要** | 自前解析だけで完結する |
+## Mind-Docker との連携
 
-> **拡張の利用者に Docker を要求してはいけない。**
-> そのために、Docker から取り出したものは生成物としてコミットし、以後は Docker 無しで回す。
+Linux 版の実処理系は [Mind-Docker](https://github.com/shin3tky/Mind-Docker) のイメージが提供する。以下の §1〜§6 は Docker バックエンドの契約を記録したもの。通常の編集、辞書生成、テストにはコミット済みの辞書と `.inf` コーパスを使える。
 
 ---
 
@@ -190,8 +192,8 @@ export interface CompileInput {
 
 | 実装 | いつ使うか |
 |---|---|
-| `NullCompiler` | **既定**。`mind.compiler.enabled` が `false` のとき。常に空の診断を返す |
-| `DockerCompiler` | 有効にしたとき。Mind-Docker のイメージを使う |
+| `DockerCompiler` | Docker バックエンドを選んで保存時の検査を有効にしたとき |
+| `WindowsCompiler` | Windows バックエンドを選んで保存時の検査を有効にしたとき |
 
 `DockerCompiler` は `docker` の呼び出しを差し替えられる（`run` オプション）。
 コンテナの起動・再起動・後始末・`.inf` の復号までを、本物の Docker 無しで試せるようにしてある。
@@ -199,9 +201,6 @@ export interface CompileInput {
 **うまくいかないときは黙らない。** イメージが無い、コンテナが起動できない、
 ファイルがワークスペースの外にある——といった事情は、その旨を**警告として診断に出す**。
 設定したのに何も起きないと、効いていないのか、エラーが無いのかが分からない。
-
-（ホストに `pmind` を直接入れて使う `LocalCompiler` は作っていない。
-Linux / WSL2 なら動くはずだが、需要が見えてからでよい）
 
 ---
 

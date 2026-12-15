@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { distributionForPlatform } from '@mindls/compiler/backend';
 import {
   analyze as analyzeSemantics,
   buildSymbolTable,
@@ -218,7 +219,14 @@ function dataDir(): { dir: string; manifest: DistributionManifest } | null {
     const path = join(dir, 'distributions.json');
     if (!existsSync(path)) continue;
     try {
-      dataDirCache = { dir, manifest: JSON.parse(readFileSync(path, 'utf8')) as DistributionManifest };
+      const manifest = JSON.parse(readFileSync(path, 'utf8')) as DistributionManifest;
+      const platformDistribution = distributionForPlatform();
+      dataDirCache = {
+        dir,
+        manifest: manifest.distributions[platformDistribution] === undefined
+          ? manifest
+          : { ...manifest, default: platformDistribution },
+      };
       break;
     } catch {
       continue;

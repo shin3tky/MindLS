@@ -9,5 +9,6 @@
     "outDir": "./dist",
     "types": ["node", "vscode"]
   },
-  "include": ["src/**/*.ts"]
+  "include": ["src/**/*.ts"],
+  "references": [{ "path": "../mind-compiler" }]
 }

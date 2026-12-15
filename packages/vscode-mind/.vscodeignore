@@ -13,6 +13,7 @@ dist/**/*.map
 
 # 実行コマンドは dist/extension.js に含まれる
 dist/run.js
+dist/windows-task.js
 
 # 型定義はエディタには要らない
 dist/**/*.d.ts

@@ -11,20 +11,22 @@
 
 **VS Code 1.91.0 以上**で動作します。公開版の `shin3tky.vscode-mind` は [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=shin3tky.vscode-mind) からインストールできます。手元に `.vsix` がある場合は、拡張機能ビューの `…` メニューから「VSIX からのインストール」を選びます。標準のエディター機能は Mind の配布物や Docker なしで使えます。
 
-Mind のソースがあるフォルダーを開き、`mind.distribution` を使用する配布物に合わせます。コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で、ソースの文字コードを選びます。
+Mind のソースがあるフォルダーを開きます。拡張はホスト OS に合わせて、実コンパイラと編集用の標準単語辞書を選びます。
 
-| `mind.distribution` | 配布物 | コマンドで最初に提示する文字コード |
-|---|---|---|
-| `windows-9`（既定） | Mind 9 for Windows | Shift_JIS |
-| `linux-8` | Mind 8 for Linux | EUC-JP |
+| 拡張ホスト | 実コンパイラ | 既定の辞書 | ソースの文字コード |
+|---|---|---|---|
+| Windows | ネイティブの Mind 9 | `windows-9` | UTF-8 / Shift_JIS |
+| macOS・Linux | Mind-Docker の Mind 8 for Linux | `linux-8` | UTF-8 / EUC-JP |
 
-`linux-8` では `カウント` と `ｶｳﾝﾄ` を別の単語として扱い、半角中点 `･` の有無も区別します。`windows-9` では半角カナを全角カナと同じものとして扱います。
+既存の Shift_JIS や EUC-JP のソースを開く場合は、コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で文字コードを選べます。
 
 拡張機能の README に、設定の一覧、複数ファイルの診断、保存時に実コンパイラで検査する手順を掲載しています。[拡張機能の README](packages/vscode-mind/README.md)
 
+Windows では `usemind.bat` を実行した環境から VS Code を起動するか、ユーザー設定 `mind.compiler.windows.home` に Mind 9 のフォルダー（例 `D:\Mind9`）を指定します。macOS では Mind-Docker イメージを用意します。保存時の検査は `mind.compiler.enabled` を `true` にすると有効になります。[実コンパイラの準備](packages/vscode-mind/README.md#実コンパイラの準備)
+
 ### 複数ファイルをビルドして実行する
 
-Mind-Docker のイメージを用意します。`メイン` を定義する `.src`（メインソース）と副ソースを同じフォルダーに置きます。メインソースに `"part.src"を　コンパイル。` の形式で副ソースを列挙し、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。[Mind-Docker の準備](packages/vscode-mind/README.md#mind-docker-の準備)
+`メイン` を定義する `.src`（メインソース）と副ソースを同じフォルダーに置きます。メインソースに `"part.src"を　コンパイル。` の形式で副ソースを列挙し、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。
 
 Mind 8 では副ソース内の `コンパイル` 指示はエラーになります。拡張機能のビルド・実行コマンドで取り込める副ソースは、メインソースと同じフォルダーの `.src` に限ります。[複数ファイルの実行手順と制約](packages/vscode-mind/README.md#複数ファイルをビルドして実行する)
 
@@ -46,7 +48,7 @@ esbuild と Vitest の依存先である Rolldown は、OS と CPU アーキテ�
 | パッケージ | 役割 |
 |---|---|
 | `@mindls/core` | 単語の正規化、字句解析、構文解析、シンボルテーブル、診断、リネーム、Semantic Tokens |
-| `@mindls/compiler` | `.inf` の解析と、Docker 上の実 Mind コンパイラを呼び出すアダプター |
+| `@mindls/compiler` | Mind-Docker と Windows の Mind 9 の呼び出し、`.inf` の解析、Windows の実行タスク |
 | `@mindls/language-server` | 標準入出力（stdio）で通信する Language Server |
 | `vscode-mind` | VS Code 拡張機能、構文ハイライト、Language Client の起動と設定 |
 
@@ -94,7 +96,7 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 
 ### 喜怒哀楽ライフゲームを実行する
 
-Mind-Docker のイメージを用意し、VS Code で `examples/kidoairaku.src` を開きます。エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#mind-docker-でビルドして実行する)
+VS Code で `examples/kidoairaku.src` を開き、エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#ビルドして実行する)
 
 32×32 の初期配置を読み込むには、ワークスペースの設定で `mind.run.arguments` を `["32", "32", "100", "50"]`、`mind.run.inputFile` を `kidoairaku.txt` に設定してから実行します。
 

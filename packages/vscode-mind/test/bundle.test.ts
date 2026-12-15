@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
@@ -30,9 +31,9 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
       textDocument: { uri },
       position: { line: 1, character: 12 },
     });
-    // 辞書が読めていれば、出典のファイル名まで出る。既定は Mind 9 for Windows
+    // 辞書が読めていれば、ホスト OS に対応した出典が出る。
     expect(hover.contents.value).toContain('標準ライブラリ');
-    expect(hover.contents.value).toContain('Mind 9 for Windows');
+    expect(hover.contents.value).toContain(process.platform === 'win32' ? 'Mind 9 for Windows' : 'Mind 8 for Linux');
     await client.dispose();
   }, 30_000);
 
@@ -49,4 +50,21 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
     expect(hover.contents.value).toContain('Mind 8 for Linux');
     await client.dispose();
   }, 30_000);
+
+  const mind9Home = process.env['TEST_MIND9_HOME'];
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('束ねた Windows タスクが引数と標準入力を渡して Mind 9 を実行する', () => {
+    const options = Buffer.from(JSON.stringify({
+      path: resolve('examples/kidoairaku.src'),
+      home: mind9Home,
+      library: 'file',
+      inputFile: 'kidoairaku.txt',
+    })).toString('base64');
+    const args = Buffer.from('32\x0032\x001\x000\x00').toString('base64');
+    const result = spawnSync(process.execPath, [join(DIST, 'windows-run.js'), options, args], {
+      encoding: 'utf8', timeout: 10_000,
+    });
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain('最終世代まで到達しました。');
+  }, 15_000);
 });

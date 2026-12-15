@@ -10,7 +10,9 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
-    }
+    },
+    "./backend": "./dist/backend.js",
+    "./windows-run": "./dist/windows-run.js"
   },
   "files": [
     "dist"
@@ -19,6 +21,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
-    "@mindls/core": "*"
+    "@mindls/core": "*",
+    "iconv-lite": "0.7.2"
   }
 }
