@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { runInNewContext } from 'node:vm';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,10 +11,14 @@ import { runActiveSource } from '../src/run.ts';
 
 const mocks = vi.hoisted(() => ({
   image: undefined as unknown,
+  platform: 'darwin' as NodeJS.Platform,
+  distribution: 'windows-9',
   arguments: undefined as unknown,
   inputFile: undefined as unknown,
   sourcePath: '/workspace/hello.src',
   inspectImage: vi.fn(),
+  spawn: vi.fn(),
+  customExecution: vi.fn(function (_create: () => Promise<import('vscode').Pseudoterminal>) {}),
   processExecution: vi.fn(function (_process: string, _args: string[], _options: object) {}),
   executeTask: vi.fn(),
   save: vi.fn(),
@@ -22,7 +28,12 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('node:child_process', async () => {
   const { promisify } = await import('node:util');
-  return { execFile: Object.assign(vi.fn(), { [promisify.custom]: mocks.inspectImage }) };
+  return { execFile: Object.assign(vi.fn(), { [promisify.custom]: mocks.inspectImage }), spawn: mocks.spawn };
+});
+
+vi.mock('@mindls/compiler/backend', async (importOriginal) => {
+  const backend = await importOriginal<typeof import('@mindls/compiler/backend')>();
+  return { ...backend, backendForPlatform: () => backend.backendForPlatform(mocks.platform) };
 });
 
 vi.mock('vscode', () => {
@@ -49,6 +60,7 @@ vi.mock('vscode', () => {
             return mocks.arguments === undefined ? defaultValue : mocks.arguments;
           }
           if (section === 'mind.run' && key === 'inputFile') return mocks.inputFile;
+          if (key === 'distribution') return mocks.distribution;
           return key === 'compiler.docker.image' ? mocks.image : undefined;
         },
       }),
@@ -59,6 +71,13 @@ vi.mock('vscode', () => {
     TaskScope: { Workspace: 2 },
     TaskRevealKind: { Always: 1 },
     ProcessExecution: mocks.processExecution,
+    CustomExecution: mocks.customExecution,
+    EventEmitter: class {
+      private readonly emitter = new EventEmitter();
+      event = (listener: (value: unknown) => void) => { this.emitter.on('event', listener); };
+      fire(value: unknown) { this.emitter.emit('event', value); }
+      dispose() { this.emitter.removeAllListeners(); }
+    },
     tasks: { executeTask: mocks.executeTask },
   };
 });
@@ -87,11 +106,56 @@ function launchedDockerArgs(): string[] {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.image = 'mind-docker:local';
+  mocks.platform = 'darwin';
+  mocks.distribution = 'windows-9';
   mocks.arguments = undefined;
   mocks.inputFile = undefined;
   mocks.sourcePath = '/workspace/hello.src';
   mocks.save.mockResolvedValue(true);
   mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
+});
+
+it('macOS では Windows 版の辞書を指定しても Docker を使う', async () => {
+  await runActiveSource();
+  expect(launchedDockerArgs()).toContain(imageId);
+});
+
+it('Windows では Linux 版の辞書を指定してもネイティブのタスクを起動する', async () => {
+  mocks.platform = 'win32';
+  mocks.distribution = 'linux-8';
+  mocks.sourcePath = join(homedir(), '日本語 ${workspaceFolderBasename}', '日本語 main.src');
+  mocks.arguments = ['日本語', '', 'a"b'];
+
+  await runActiveSource();
+
+  expect(mocks.inspectImage).not.toHaveBeenCalled();
+  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.executeTask).toHaveBeenCalledOnce();
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    connected: true,
+    send: vi.fn(),
+  });
+  mocks.spawn.mockReturnValue(child);
+  const terminal = await mocks.customExecution.mock.lastCall![0]();
+  const displayed = vi.fn();
+  terminal.onDidWrite(displayed);
+  terminal.open(undefined);
+  const [, args, options] = mocks.spawn.mock.lastCall!;
+  expect(options.env.ELECTRON_RUN_AS_NODE).toBe('1');
+  expect(JSON.parse(Buffer.from(args.at(-2)!, 'base64').toString('utf8'))).toMatchObject({ path: mocks.sourcePath });
+  expect(Buffer.from(args.at(-1)!, 'base64').toString('utf8')).toBe('日本語\0\0a"b\0');
+  child.stdout.write('こんにちは\n');
+  expect(displayed).toHaveBeenCalledWith('こんにちは\r\n');
+  const input = vi.fn();
+  child.stdin.on('data', (bytes) => input(bytes.toString('utf8')));
+  terminal.handleInput?.('日本語\r');
+  expect(input).toHaveBeenCalledWith('日本語\r\n');
+  terminal.close();
+  expect(child.send).toHaveBeenCalledWith('interrupt', expect.any(Function));
+  child.emit('close', 0);
 });
 
 describe('Mind-Docker のイメージ確認', () => {

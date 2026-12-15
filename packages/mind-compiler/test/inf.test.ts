@@ -70,6 +70,12 @@ describe('.inf の解析', () => {
     const report = parseInf('まったく関係のない行\nもう一行\n');
     expect(report).toEqual({ entries: [], total: null });
   });
+
+  it('Mind 9 の空白を含むファイル名と CRCRLF を扱う', () => {
+    const report = parseInf(UNDEFINED_WORD.replace('undefined-word.src', '副 ソース.src').replaceAll('\n', '\r\r\n'));
+    expect(report.entries[0]).toMatchObject({ file: '副 ソース.src', line: 2, text: '\tまったく存在しない単語し' });
+    expect(report.total).toBe(1);
+  });
 });
 
 describe('位置の割り出し', () => {

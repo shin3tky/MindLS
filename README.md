@@ -5,26 +5,32 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）の Language Server と VS Code 拡張です。構文ハイライト、補完、定義への移動、参照の検索、リネーム、診断を提供します。
 
-0.2.2 では、`申請あり` と `申請なし` のように、正規化すると同じ名前になる定数・変数の重複定義を編集中に警告します。[0.2.2 の変更履歴](CHANGELOG.md#022---2026-12-01)
+0.3.1 では、Windows 上のネイティブな Mind 9 で、保存時のコンパイルチェックとビルド・実行ができるようになりました。macOS と Linux では Mind-Docker の Mind 8 for Linux を使います。[0.3.1 の変更履歴](CHANGELOG.md#031---2026-12-15)
 
 ## VS Code で使う
 
 **VS Code 1.91.0 以上**で動作します。公開版の `shin3tky.vscode-mind` は [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=shin3tky.vscode-mind) からインストールできます。手元に `.vsix` がある場合は、拡張機能ビューの `…` メニューから「VSIX からのインストール」を選びます。標準のエディター機能は Mind の配布物や Docker なしで使えます。
 
-Mind のソースがあるフォルダーを開き、`mind.distribution` を使用する配布物に合わせます。コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で、ソースの文字コードを選びます。
+Mind のソースがあるフォルダーを開きます。Shift_JIS や EUC-JP のソースを開く場合は、コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で文字コードを選びます。エディターのステータスバーで言語モードが **Mind** になっていることを確認してください。
 
-| `mind.distribution` | 配布物 | コマンドで最初に提示する文字コード |
-|---|---|---|
-| `windows-9`（既定） | Mind 9 for Windows | Shift_JIS |
-| `linux-8` | Mind 8 for Linux | EUC-JP |
+### 保存時のチェックとビルド・実行
 
-`linux-8` では `カウント` と `ｶｳﾝﾄ` を別の単語として扱い、半角中点 `･` の有無も区別します。`windows-9` では半角カナを全角カナと同じものとして扱います。
+どちらの機能も、VS Code 拡張が動くホストの OS に合わせて実コンパイラを選びます。WSL に接続して使う場合は Linux の行が適用されます。
 
-拡張機能の README に、設定の一覧、複数ファイルの診断、保存時に実コンパイラで検査する手順を掲載しています。[拡張機能の README](packages/vscode-mind/README.md)
+| 拡張ホスト | 実コンパイラ | 既定の辞書 | ビルドに使える文字コード |
+|---|---|---|---|
+| Windows | ネイティブの Mind 9 | `windows-9` | UTF-8 / Shift_JIS |
+| macOS・Linux | Mind-Docker の Mind 8 for Linux | `linux-8` | UTF-8 / EUC-JP |
+
+1. Windows では Mind 9 を展開し、ユーザー設定 `mind.compiler.windows.home` に `bin` と `lib` が入ったフォルダーを指定します。`usemind.bat` を実行した環境から VS Code を起動する方法も使えます。macOS・Linux では、ローカルに `mind-docker:8.0.08` イメージを用意します。[実コンパイラの準備](packages/vscode-mind/README.md#実コンパイラの準備)
+2. 信頼済みワークスペースで `.src` を開き、エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。ビルドとプログラムの出力は統合ターミナルに表示されます。[ビルド・実行の手順](packages/vscode-mind/README.md#ビルドして実行する)
+3. 保存するたびに実コンパイラでチェックする場合は、`mind.compiler.enabled` を `true` にします。既定値は `false` です。コンパイラの診断は VS Code の「問題」パネルに表示されます。[設定の一覧](packages/vscode-mind/README.md#設定)
+
+編集用の辞書を指定する場合は `mind.distribution` を使います。アップグレード後に OS に合わせて辞書を選ぶには、既存の指定を `auto` に変更します。
 
 ### 複数ファイルをビルドして実行する
 
-Mind-Docker のイメージを用意します。`メイン` を定義する `.src`（メインソース）と副ソースを同じフォルダーに置きます。メインソースに `"part.src"を　コンパイル。` の形式で副ソースを列挙し、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。[Mind-Docker の準備](packages/vscode-mind/README.md#mind-docker-の準備)
+`メイン` を定義する `.src`（メインソース）と副ソースを同じフォルダーに置きます。メインソースに `"part.src"を　コンパイル。` の形式で副ソースを列挙し、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。
 
 Mind 8 では副ソース内の `コンパイル` 指示はエラーになります。拡張機能のビルド・実行コマンドで取り込める副ソースは、メインソースと同じフォルダーの `.src` に限ります。[複数ファイルの実行手順と制約](packages/vscode-mind/README.md#複数ファイルをビルドして実行する)
 
@@ -41,12 +47,20 @@ npm test
 
 esbuild と Vitest の依存先である Rolldown は、OS と CPU アーキテクチャに応じたネイティブパッケージを使います。macOS と Linux（WSL2 やコンテナを含む）などを切り替える場合は、実行する環境で `npm ci` を実行して `node_modules` を用意してください。
 
+Windows で実コンパイラを使うテストも実行するには、PowerShell で `TEST_MIND9_HOME` に Mind 9 のフォルダーを設定します。配布用バンドルの実行テストも対象にするため、先にバンドルを作成します。
+
+```powershell
+$env:TEST_MIND9_HOME = 'D:\Mind9'
+npm run bundle
+npm test
+```
+
 ### パッケージ構成
 
 | パッケージ | 役割 |
 |---|---|
 | `@mindls/core` | 単語の正規化、字句解析、構文解析、シンボルテーブル、診断、リネーム、Semantic Tokens |
-| `@mindls/compiler` | `.inf` の解析と、Docker 上の実 Mind コンパイラを呼び出すアダプター |
+| `@mindls/compiler` | Mind-Docker と Windows の Mind 9 の呼び出し、`.inf` の解析、Windows の実行タスク |
 | `@mindls/language-server` | 標準入出力（stdio）で通信する Language Server |
 | `vscode-mind` | VS Code 拡張機能、構文ハイライト、Language Client の起動と設定 |
 
@@ -56,11 +70,22 @@ esbuild と Vitest の依存先である Rolldown は、OS と CPU アーキテ�
 
 ### 開発ホストを起動する
 
-リポジトリのルートで次のコマンドを実行すると、`examples/` を開いた状態で拡張機能の開発ホストが起動します。
+リポジトリのルートで依存関係をインストールしてビルドし、`examples/` を開いた状態で拡張機能の開発ホストを起動します。
 
 ```sh
 npm ci
 npm run build
+```
+
+Windows の PowerShell では次のコマンドを使います。
+
+```powershell
+code --extensionDevelopmentPath="$($PWD.Path)\packages\vscode-mind" examples
+```
+
+macOS・Linux では次のコマンドを使います。
+
+```sh
 code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 ```
 
@@ -94,7 +119,7 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 
 ### 喜怒哀楽ライフゲームを実行する
 
-Mind-Docker のイメージを用意し、VS Code で `examples/kidoairaku.src` を開きます。エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#mind-docker-でビルドして実行する)
+VS Code で `examples/kidoairaku.src` を開き、エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#ビルドして実行する)
 
 32×32 の初期配置を読み込むには、ワークスペースの設定で `mind.run.arguments` を `["32", "32", "100", "50"]`、`mind.run.inputFile` を `kidoairaku.txt` に設定してから実行します。
 
@@ -122,11 +147,13 @@ TypeScript の変更は `npm run build` でビルドします。継続して作�
 
 ### デバッグする
 
-- **拡張機能**を F5 でデバッグするには、手元の `.vscode/launch.json` に `packages/vscode-mind` を開発対象とする `extensionHost` の起動構成を用意します。[`extension.ts`](packages/vscode-mind/src/extension.ts) の `startLanguageServer` などにブレークポイントを置けます。
+- **拡張機能**を F5 でデバッグするには、`npm run bundle -- --dev` でソースマップ付きのバンドルを作ります。手元の `.vscode/launch.json` に `packages/vscode-mind` を開発対象とする `extensionHost` の起動構成を用意し、`outFiles` に `packages/vscode-mind/dist/extension.js` を指定します。Windows では、Mind 9 のフォルダーを起動構成の環境変数 `MIND9_HOME` でも渡せます。[`extension.ts`](packages/vscode-mind/src/extension.ts) の `startLanguageServer` などにブレークポイントを置けます。
 - **Language Server** は拡張機能のデバッグ時に `--inspect=6019` 付きの別プロセスとして起動します。開発ホストで Mind のソースを開き、Node.js デバッガーをポート `6019` に接続します。
 - **LSP の通信**は `mind.trace.server` を `verbose` に設定すると、出力パネルの「Mind Language Server」で確認できます。
 
 サーバーが起動しない場合は、出力パネルと「開発者ツールの切り替え」で開くコンソールを確認してください。`packages/mind-language-server/dist/cli.js` がなければ `npm run build` を実行します。言語モードが **Plain Text** の場合は、ワークスペースの文字コードと関連付けを設定するコマンドを実行してください。
+
+F5 の直後に表示される `[DEP0169]` は、VS Code の拡張ホストでも報告されている非推奨警告です。起動状況は、開発ホストの出力パネルで「Mind Language Server」を選んで確認できます。[VS Code の報告 #328548](https://github.com/microsoft/vscode/issues/328548)
 
 ### Language Server を単体で起動する
 
@@ -198,16 +225,17 @@ node tools/extract-samples.ts
 
 ```sh
 npm run typecheck
+npm run bundle
 npm test
 npm run package
 ```
 
-`npm run package` は、拡張機能と Language Server を esbuild でバンドルし、`dist/vscode-mind-0.2.2.vsix` を生成します。VSIX には配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。バンドルだけを作る場合は `npm run bundle` を実行します。
+`npm run package` は `dist/vscode-mind-0.3.1.vsix` を生成します。拡張機能、Language Server、Windows 用の実行タスクのバンドルに加え、配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。上の `npm run bundle` で作ったバンドルは、直後の `npm test` で使います。
 
 VSIX を VS Code にインストールし、サンプルで動作を確認します。
 
 ```sh
-code --install-extension dist/vscode-mind-0.2.2.vsix
+code --install-extension dist/vscode-mind-0.3.1.vsix
 ```
 
 ### リリース前の確認
@@ -215,7 +243,7 @@ code --install-extension dist/vscode-mind-0.2.2.vsix
 1. `packages/vscode-mind/package.json` と `package-lock.json` の拡張機能のバージョンをそろえます。
 2. ルートと `packages/vscode-mind/` の CHANGELOG を同じ内容にそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
 3. VSIX のマニフェストと、同梱される `readme.md`、`changelog.md`、辞書、バンドルを確認します。
-4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.2.2 の場合は `v0.2.2`）を付けて push します。
+4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.3.1 の場合は `v0.3.1`）を付けて push します。
 
 ### Marketplace に公開する
 
@@ -224,7 +252,7 @@ code --install-extension dist/vscode-mind-0.2.2.vsix
 動作確認済みの VSIX は、パブリッシャー管理画面からアップロードできます。CLI を使う場合は、公開用の認証を設定したうえで `--packagePath` に確認済みのファイルを指定します。
 
 ```sh
-npx vsce publish --packagePath dist/vscode-mind-0.2.2.vsix
+npx vsce publish --packagePath dist/vscode-mind-0.3.1.vsix
 ```
 
 現在のソースからパッケージを生成して公開する場合は `npm run release` を使います。

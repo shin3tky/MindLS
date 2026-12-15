@@ -16,7 +16,7 @@ import {
   type ServerOptions,
 } from 'vscode-languageclient/node';
 
-import { DEFAULT_DOCKER_IMAGE, runActiveSource } from './run.ts';
+import { runActiveSource } from './run.ts';
 
 let client: LanguageClient | undefined;
 
@@ -56,6 +56,7 @@ async function startLanguageServer(context: vscode.ExtensionContext): Promise<vo
     initializationOptions: {
       diagnostics: diagnosticSettings(),
       compiler: compilerSettings(),
+      compilerAllowed: vscode.workspace.isTrusted,
       library: vscode.workspace.getConfiguration('mind').get<string>('library'),
       distribution: vscode.workspace.getConfiguration('mind').get<string>('distribution'),
     },
@@ -81,13 +82,12 @@ function diagnosticSettings(): Record<string, boolean> {
 }
 
 /** `mind.compiler.*` を Language Server に渡す形にまとめる */
-function compilerSettings(): { enabled: boolean; docker: { image: string } } {
+function compilerSettings() {
   const config = vscode.workspace.getConfiguration('mind');
   return {
     enabled: config.get<boolean>('compiler.enabled') ?? false,
-    docker: {
-      image: config.get<string>('compiler.docker.image') ?? DEFAULT_DOCKER_IMAGE,
-    },
+    docker: { image: config.get<string>('compiler.docker.image') },
+    windows: { home: config.get<string>('compiler.windows.home') },
   };
 }
 
@@ -105,12 +105,13 @@ const EUC_JP = { id: 'eucjp', label: 'EUC-JP（Linux 版 Mind）' };
  * （Windows 版 Mind は Shift_JIS、Linux 版は EUC-JP）。
  * 配布物の ID と別名は packages/mind-core/data/distributions.json にある。
  */
-function encodingForDistribution(): { id: string; label: string } {
+function encodingForDistribution(defaultEncoding: typeof SHIFT_JIS): { id: string; label: string } {
   const value = (vscode.workspace.getConfiguration('mind').get<string>('distribution') ?? '')
     .trim()
     .toLowerCase();
-  if (value.startsWith('linux') || value === 'mind8' || value === '8') return EUC_JP;
-  return SHIFT_JIS;
+  if (['linux-8', 'linux', 'mind8', '8'].includes(value)) return EUC_JP;
+  if (['windows-9', 'windows', 'win', 'mind9', '9'].includes(value)) return SHIFT_JIS;
+  return defaultEncoding;
 }
 
 /**
@@ -127,7 +128,8 @@ async function configureWorkspace(): Promise<void> {
     return;
   }
 
-  const encoding = encodingForDistribution();
+  const { distributionForPlatform } = await import('@mindls/compiler/backend');
+  const encoding = encodingForDistribution(distributionForPlatform() === 'windows-9' ? SHIFT_JIS : EUC_JP);
   const others = [SHIFT_JIS, EUC_JP].filter((e) => e.id !== encoding.id);
   const picked = await vscode.window.showQuickPick(
     [
@@ -157,6 +159,9 @@ async function configureWorkspace(): Promise<void> {
 
 export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      void client?.sendNotification('mind/workspaceTrusted');
+    }),
     vscode.commands.registerCommand('mind.runSource', runActiveSource),
     vscode.commands.registerCommand('mind.configureWorkspace', () => {
       void configureWorkspace();

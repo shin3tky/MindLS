@@ -24,7 +24,8 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 
-import { fileURLToPath } from 'node:url';
+import { basename } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   completionsAt,
@@ -45,7 +46,7 @@ import type { ParseResult, WordNormalizationOptions } from '@mindls/core';
 /** プログラムの入口。正規形で持っておく */
 const MAIN = normalize('メイン');
 
-import { DockerCompiler, NullCompiler } from '@mindls/compiler';
+import { DEFAULT_DOCKER_IMAGE, DockerCompiler, WindowsCompiler, backendForPlatform } from '@mindls/compiler';
 import type { CompileDiagnostic, MindCompiler } from '@mindls/compiler';
 
 import {
@@ -84,12 +85,14 @@ interface DiagnosticSettings {
 interface CompilerSettings {
   enabled: boolean;
   image: string;
+  windowsHome: string;
   library: string;
 }
 
 const DEFAULT_COMPILER: CompilerSettings = {
   enabled: false,
-  image: 'mind-docker:8.0.08',
+  image: DEFAULT_DOCKER_IMAGE,
+  windowsHome: '',
   library: 'file',
 };
 
@@ -125,6 +128,11 @@ function readCompilerSettings(raw: unknown, fallbackLibrary: unknown): CompilerS
     const image = (docker as Record<string, unknown>)['image'];
     if (typeof image === 'string') out.image = image;
   }
+  const windows = record['windows'];
+  if (typeof windows === 'object' && windows !== null) {
+    const home = (windows as Record<string, unknown>)['home'];
+    if (typeof home === 'string') out.windowsHome = home.trim();
+  }
   return out;
 }
 
@@ -133,7 +141,9 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   let diagnosticSettings = DEFAULT_DIAGNOSTICS;
   let compilerSettings = DEFAULT_COMPILER;
   let workspaceRoot: string | null = null;
-  let compiler: MindCompiler = new NullCompiler();
+  let compiler: MindCompiler | undefined;
+  let compilerAllowed = true;
+  const lastCheck = new WeakMap<TextDocument, object>();
   let workspace: WorkspaceIndex | null = null;
   /** `mind.distribution` の値そのもの */
   let distribution: string | null = null;
@@ -163,11 +173,12 @@ export function startServer(connection: Connection = createConnection(ProposedFe
 
   connection.onInitialize((params): InitializeResult => {
     const options = params.initializationOptions as
-      | { diagnostics?: unknown; compiler?: unknown; library?: unknown; distribution?: unknown }
+      | { diagnostics?: unknown; compiler?: unknown; library?: unknown; distribution?: unknown; compilerAllowed?: boolean }
       | undefined;
     diagnosticSettings = readDiagnosticSettings(options?.diagnostics);
     applyDistribution(options?.distribution);
     compilerSettings = readCompilerSettings(options?.compiler, options?.library);
+    compilerAllowed = options?.compilerAllowed !== false;
     workspaceRoot = rootOf(params);
     workspace = workspaceRoot === null ? null : new WorkspaceIndex(workspaceRoot, wordNormalization);
     return {
@@ -197,6 +208,7 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   connection.onInitialized(() => {
     void connection.client.register(DidChangeConfigurationNotification.type, { section: 'mind' });
   });
+  connection.onNotification('mind/workspaceTrusted', () => { compilerAllowed = true; });
 
   /**
    * その文書と同じプログラムに属するファイルの大域シンボル。
@@ -257,11 +269,11 @@ export function startServer(connection: Connection = createConnection(ProposedFe
     diagnosticSettings = readDiagnosticSettings(settings?.diagnostics);
     applyDistribution(settings?.distribution);
     const next = readCompilerSettings(settings?.compiler, settings?.library);
-    // 設定が変わったらコンテナは作り直す
+    // 設定が変わったら実コンパイラを作り直す
     if (JSON.stringify(next) !== JSON.stringify(compilerSettings)) {
       compilerSettings = next;
-      void compiler.dispose();
-      compiler = new NullCompiler();
+      void compiler?.dispose();
+      compiler = undefined;
     }
     for (const doc of documents.all()) publish(doc);
   });
@@ -276,28 +288,41 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   documents.onDidSave((e) => {
     // 保存されたら索引を取り直す。取り込み先が増減しているかもしれない
     workspace?.invalidate();
-    if (!compilerSettings.enabled) return;
+    if (!compilerAllowed || !compilerSettings.enabled) return;
     void runCompiler(e.document);
   });
 
   const runCompiler = async (doc: TextDocument): Promise<void> => {
     const path = pathOf(doc.uri);
-    if (path === null || workspaceRoot === null) return;
+    if (path === null) return;
 
-    if (compiler instanceof NullCompiler) {
-      compiler = new DockerCompiler({
-        image: compilerSettings.image,
-        workspace: workspaceRoot,
-      });
+    if (backendForPlatform() === 'windows') {
+      if (!/\.src$/i.test(path)) return;
+      compiler ??= new WindowsCompiler(compilerSettings.windowsHome);
+    } else {
+      if (workspaceRoot === null) return;
+      compiler ??= new DockerCompiler({ image: compilerSettings.image, workspace: workspaceRoot });
     }
 
-    const result = await compiler.check({ path, library: compilerSettings.library });
+    const backend = compiler;
+    const version = doc.version;
+    const check = {};
+    lastCheck.set(doc, check);
+    const diagnostics = await backend.check({ path, library: compilerSettings.library })
+      .then((result) => result.diagnostics)
+      .catch((error: unknown): CompileDiagnostic[] => [{
+        file: '', line: 0, character: null, endCharacter: null, severity: 'warning',
+        message: error instanceof Error ? error.message : String(error),
+      }]);
+    if (compiler !== backend || lastCheck.get(doc) !== check ||
+        documents.get(doc.uri) !== doc || doc.version !== version) return;
     const { parsed, symbols } = analyze(doc);
     void connection.sendDiagnostics({
       uri: doc.uri,
+      version,
       diagnostics: [
         ...toDiagnostics(parsed, symbols, analyzeOptions(doc)),
-        ...result.diagnostics.map(toCompilerDiagnostic),
+        ...diagnostics.map((diagnostic) => toCompilerDiagnostic(diagnostic, path)),
       ],
     });
   };
@@ -412,7 +437,7 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   });
 
   connection.onShutdown(() => {
-    void compiler.dispose();
+    void compiler?.dispose();
   });
 
   documents.listen(connection);
@@ -450,17 +475,22 @@ function rootOf(params: InitializeParams): string | null {
 }
 
 /** 実コンパイラの診断を LSP の形に直す */
-function toCompilerDiagnostic(d: CompileDiagnostic): Diagnostic {
+function toCompilerDiagnostic(d: CompileDiagnostic, path: string): Diagnostic {
   const character = d.character ?? 0;
   const end = d.endCharacter ?? character;
+  const range = {
+    start: { line: d.line, character },
+    end: { line: d.line, character: d.endCharacter === null ? Number.MAX_SAFE_INTEGER : end },
+  };
+  const secondary = d.file !== '' && d.file !== path;
+  const start = { line: 0, character: 0 };
   return {
-    range: {
-      start: { line: d.line, character },
-      // 桁が取れなかったときは行末まで
-      end: { line: d.line, character: d.endCharacter === null ? Number.MAX_SAFE_INTEGER : end },
-    },
+    range: secondary ? { start, end: start } : range,
     severity: d.severity === 'error' ? 1 : d.severity === 'warning' ? 2 : 4,
     source: 'mind (コンパイラ)',
-    message: d.message,
+    message: secondary ? `${basename(d.file)} の ${d.line + 1} 行目。 ${d.message}` : d.message,
+    relatedInformation: secondary
+      ? [{ location: { uri: pathToFileURL(d.file).href, range }, message: d.message }]
+      : undefined,
   };
 }

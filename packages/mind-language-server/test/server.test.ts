@@ -170,7 +170,7 @@ describe('Language Server（実プロセス）', () => {
     expect(hover.contents.value).toContain('・  →  ・');
   }, 20_000);
 
-  it('標準単語のホバーは出典を示す', async () => {
+  it('標準単語のホバーはホスト OS に合った出典を示す', async () => {
     const line = lineOf('一行表示すること');
     const hover = (await client.request('textDocument/hover', {
       textDocument: { uri: URI },
@@ -179,8 +179,8 @@ describe('Language Server（実プロセス）', () => {
 
     expect(hover?.contents.value).toContain('**一行表示**');
     expect(hover?.contents.value).toContain('標準ライブラリ file');
-    // 既定の配布物は Mind 9 for Windows
-    expect(hover?.contents.value).toContain('Mind 9 for Windows');
+    const expectedDistribution = process.platform === 'win32' ? 'Mind 9 for Windows' : 'Mind 8 for Linux';
+    expect(hover?.contents.value).toContain(expectedDistribution);
   }, 20_000);
 
   it('公式サンプルでも定義ジャンプが効く', async () => {
@@ -295,13 +295,12 @@ describe('診断の配線（実プロセス）', () => {
     // Windows 版の file ライブラリ（fwinAPI.src）にだけある語
     const WIN_ONLY = 'メインとは\n　Ｗｉｎｄｏｗｓディレクトリを　表示すること。';
 
-    it('既定（windows-9）では Windows 版の語を知っている', async () => {
+    it('既定の辞書は Language Server のホスト OS に合う', async () => {
       const client = new LspClient();
       await client.initialize();
       client.openDocument('file:///tmp/dist-default.src', WIN_ONLY);
-      expect(codesOf(await client.waitForNotification('textDocument/publishDiagnostics'))).not.toContain(
-        'undefined-word',
-      );
+      const codes = codesOf(await client.waitForNotification('textDocument/publishDiagnostics'));
+      expect(codes.includes('undefined-word')).toBe(process.platform !== 'win32');
       await client.dispose();
     }, 20_000);
 
@@ -372,7 +371,7 @@ describe('診断の配線（実プロセス）', () => {
       await client.initialize({ distribution: 'mac-10' });
       const message = (await client.waitForNotification('window/showMessage')) as { message: string };
       expect(message.message).toContain('mac-10');
-      expect(message.message).toContain('windows-9');
+      expect(message.message).toContain(process.platform === 'win32' ? 'windows-9' : 'linux-8');
       await client.dispose();
     }, 20_000);
   });
@@ -518,9 +517,11 @@ describe('実コンパイラ連携（実プロセス）', () => {
   }, 20_000);
 
   it('有効にすると、コンパイラを呼べない理由を警告として出す', async () => {
-    // この環境には docker が無い（あってもイメージが無い）。
-    // 黙って何も起きないのではなく、理由が出ることを確かめたい
-    const client = await open({ enabled: true, docker: { image: 'mindls-test:absent' } });
+    const client = await open({
+      enabled: true,
+      docker: { image: 'mindls-test:absent' },
+      windows: { home: join(dir, 'absent-mind9') },
+    });
     client.notify('textDocument/didSave', { textDocument: { uri } });
     const params = (await client.waitForNotification(
       'textDocument/publishDiagnostics',
@@ -531,6 +532,40 @@ describe('実コンパイラ連携（実プロセス）', () => {
     expect(fromCompiler[0]!.severity).toBe(2); // Warning
     await client.dispose();
   }, 30_000);
+
+  const mind9Home = process.env['TEST_MIND9_HOME'];
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('Windows の保存時に Mind 9 の副ソースの診断を返す', async () => {
+    const main = join(dir, 'main.src');
+    const part = join(dir, '副 ソース.src');
+    const mainUri = pathToFileURL(main).href;
+    const source = '"副 ソース.src"を　コンパイル。\n\nメインとは\n　挨拶すること。\n';
+    writeFileSync(main, source);
+    writeFileSync(part, '挨拶とは\n　まったく存在しない単語すること。\n');
+    const client = new LspClient();
+    try {
+      await client.initialize({
+        distribution: 'linux-8',
+        compiler: { enabled: true, windows: { home: mind9Home } },
+      });
+      client.openDocument(mainUri, source);
+      await client.waitForNotification('textDocument/publishDiagnostics');
+      client.drainNotifications('textDocument/publishDiagnostics');
+      client.notify('textDocument/didSave', { textDocument: { uri: mainUri } });
+      const params = await client.waitForNotification('textDocument/publishDiagnostics');
+      expect(params).toMatchObject({
+        uri: mainUri,
+        diagnostics: expect.arrayContaining([expect.objectContaining({
+          source: 'mind (コンパイラ)',
+          severity: 1,
+          relatedInformation: [expect.objectContaining({
+            location: { uri: pathToFileURL(part).href, range: { start: { line: 1, character: 1 }, end: { line: 1, character: 16 } } },
+          })],
+        })]),
+      });
+    } finally {
+      await client.dispose();
+    }
+  }, 20_000);
 });
 
 describe('取り込みを見た未定義単語の診断（実プロセス）', () => {

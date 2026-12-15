@@ -20,6 +20,7 @@ interface PendingResolver {
 
 export class LspClient {
   private readonly child: ChildProcessWithoutNullStreams;
+  private readonly closed: Promise<void>;
   private readonly pending = new Map<number, PendingResolver>();
   private readonly notifications: Array<{ method: string; params: unknown }> = [];
   private buffer = Buffer.alloc(0);
@@ -28,8 +29,13 @@ export class LspClient {
   /** @param server 起動する実体。既定は開発中の dist/cli.js（バンドルの検証では差し替える） */
   constructor(server: string = SERVER) {
     this.child = spawn(process.execPath, [server, '--stdio'], { stdio: 'pipe' });
+    this.closed = new Promise((resolveClose) => { this.child.once('close', () => resolveClose()); });
     this.child.stdout.on('data', (chunk: Buffer) => { this.onData(chunk); });
     this.child.stderr.on('data', () => { /* サーバのログは無視 */ });
+    this.child.stdin.on('error', (error) => {
+      for (const pending of this.pending.values()) pending.reject(error);
+      this.pending.clear();
+    });
   }
 
   private onData(chunk: Buffer): void {
@@ -61,8 +67,8 @@ export class LspClient {
 
   private write(payload: unknown): void {
     const body = Buffer.from(JSON.stringify(payload), 'utf8');
-    this.child.stdin.write(`Content-Length: ${String(body.length)}\r\n\r\n`);
-    this.child.stdin.write(body);
+    const header = Buffer.from(`Content-Length: ${String(body.length)}\r\n\r\n`);
+    this.child.stdin.write(Buffer.concat([header, body]));
   }
 
   request<T>(method: string, params: unknown): Promise<T> {
@@ -128,9 +134,15 @@ export class LspClient {
     try {
       await this.request('shutdown', null);
       this.notify('exit', null);
+      this.child.stdin.end();
     } catch {
-      /* すでに落ちている */
+      this.child.kill();
     }
-    this.child.kill();
+    const timeout = setTimeout(() => { this.child.kill(); }, 2_000);
+    try {
+      await this.closed;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 }

@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 
 import * as vscode from 'vscode';
 
-export const DEFAULT_DOCKER_IMAGE = 'mind-docker:8.0.08';
+import { windowsExecution } from './windows-task.ts';
 
 const SOURCE_DIR = '/source';
 const DOCKER_PLATFORM = 'linux/amd64';
@@ -173,13 +173,6 @@ export async function runActiveSource(): Promise<void> {
     return;
   }
   const file = basename(document.uri.fsPath);
-  // Mind 8 は拡張子を除いた名前にドットがあるとコンパイルできない。
-  if (!/^[A-Za-z0-9_][A-Za-z0-9_-]*\.src$/.test(file)) {
-    void vscode.window.showWarningMessage(
-      'Mind-Docker で実行するには、ファイル名の .src より前を英数字、_、- にしてください。先頭には英数字か _ を使えます。',
-    );
-    return;
-  }
   if (!vscode.workspace.isTrusted) {
     void vscode.window.showWarningMessage('Mind プログラムを実行するには、ワークスペースを信頼してください。');
     return;
@@ -187,8 +180,15 @@ export async function runActiveSource(): Promise<void> {
 
   const directory = dirname(document.uri.fsPath);
   try {
+    const { DEFAULT_DOCKER_IMAGE, backendForPlatform } = await import('@mindls/compiler/backend');
     const config = vscode.workspace.getConfiguration('mind');
-    const image = config.get<unknown>('compiler.docker.image', DEFAULT_DOCKER_IMAGE);
+    const backend = backendForPlatform();
+    if (backend === 'docker' && !/^[A-Za-z0-9_][A-Za-z0-9_-]*\.src$/.test(file)) {
+      void vscode.window.showWarningMessage(
+        'Mind-Docker で実行するには、ファイル名の .src より前を英数字、_、- にしてください。先頭には英数字か _ を使えます。',
+      );
+      return;
+    }
     const library = config.get<string>('library') ?? 'file';
     const runConfig = vscode.workspace.getConfiguration('mind.run', document.uri);
     const argumentsBase64 = encodeRunArguments(runConfig.get<unknown>('arguments', []));
@@ -199,15 +199,35 @@ export async function runActiveSource(): Promise<void> {
       );
       return;
     }
-    const imageId = await resolveDockerImageId(image);
+    let execution: vscode.ProcessExecution | vscode.CustomExecution;
+    if (backend === 'windows') {
+      const home = (config.get<string>('compiler.windows.home') ?? '').trim();
+      execution = windowsExecution({ path: document.uri.fsPath, library, home, inputFile: inputPath }, argumentsBase64);
+    } else {
+      const imageId = await resolveDockerImageId(config.get<unknown>('compiler.docker.image', DEFAULT_DOCKER_IMAGE));
+      const dockerArgs = [
+        'run', '--rm', '--init', '--interactive', '--tty',
+        '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
+        '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
+        // 確認後にタグの参照先が変わっても、同じイメージを起動する。
+        '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
+        file, file.slice(0, -'.src'.length), library, inputPath, RUN_WITH_INPUT,
+      ];
+      execution = new vscode.ProcessExecution(
+        process.execPath,
+        ['-e', LAUNCH_DOCKER, '--', Buffer.from(JSON.stringify(dockerArgs)).toString('base64'), argumentsBase64],
+        // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
+        { cwd: homedir(), env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } },
+      );
+    }
 
-    // mindc が取り込む同じフォルダーの .src も、開いていれば最新の内容を使う。
+    // 同じフォルダーの副ソースも、開いていれば最新の内容を使う。
     for (const source of vscode.workspace.textDocuments) {
       if (
         source.isDirty &&
         source.uri.scheme === 'file' &&
         dirname(source.uri.fsPath) === directory &&
-        source.uri.fsPath.endsWith('.src') &&
+        /\.src$/i.test(source.uri.fsPath) &&
         !(await source.save())
       ) {
         void vscode.window.showWarningMessage(
@@ -217,25 +237,12 @@ export async function runActiveSource(): Promise<void> {
       }
     }
 
-    const dockerArgs = [
-      'run', '--rm', '--init', '--interactive', '--tty',
-      '--pull=never', '--platform', DOCKER_PLATFORM, '--entrypoint', 'bash',
-      '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
-      // 確認後にタグの参照先が変わっても、同じイメージを起動する。
-      '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
-      file, file.slice(0, -'.src'.length), library, inputPath, RUN_WITH_INPUT,
-    ];
     const task = new vscode.Task(
       { type: 'mind', file: document.uri.fsPath },
       vscode.workspace.getWorkspaceFolder(document.uri) ?? vscode.TaskScope.Workspace,
       `${file} をビルドして実行`,
       'Mind',
-      new vscode.ProcessExecution(
-        process.execPath,
-        ['-e', LAUNCH_DOCKER, '--', Buffer.from(JSON.stringify(dockerArgs)).toString('base64'), argumentsBase64],
-        // フォルダーを開いていないウィンドウでも、VS Code からターミナルを起動できるようにする。
-        { cwd: homedir(), env: { ELECTRON_RUN_AS_NODE: '1', NODE_OPTIONS: '' } },
-      ),
+      execution,
     );
     task.presentationOptions = { echo: false, focus: true, reveal: vscode.TaskRevealKind.Always };
     await vscode.tasks.executeTask(task);

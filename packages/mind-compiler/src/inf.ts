@@ -27,7 +27,7 @@
 import type { CompileDiagnostic } from './adapter.ts';
 
 /** `<file> <N> 行目でエラー。行内容は、` */
-const HEADER = /^(?<file>\S+)\s+(?<line>\d+)\s*行目でエラー。/;
+const HEADER = /^(?<file>.+?)\s+(?<line>\d+)\s*行目でエラー。/;
 /** `      要因１：<本文>` — 先頭の空白と全角の番号 */
 const CAUSE = /^\s*要因[０-９0-9]+[：:](?<message>.*)$/;
 /** `N 個のエラーが有ります。` */
@@ -71,7 +71,8 @@ function quotedWord(message: string): string | null {
  * 拾えるものだけ拾って診断を出せるほうがよい。
  */
 export function parseInf(text: string): InfReport {
-  const lines = text.split(/\r?\n/);
+  // Windows 版が出す区切りの空行には CR が重なることがある。
+  const lines = text.split(/\r*\n/);
   const entries: InfEntry[] = [];
   let total: number | null = null;
 
