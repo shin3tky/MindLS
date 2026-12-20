@@ -359,22 +359,23 @@ function createMindLsp() {
     function promptInputFile(previous, source, returnToMenuOnInputCancel) {
         var browseLabel = "標準入力ファイルを選択(&F)";
         var pathLabel = "標準入力ファイルのパスを確認・入力(&P)";
-        var labels = [browseLabel, pathLabel];
         var draftPath = previous;
+        var hasPathDraft = false;
         while (true) {
+            // 秀丸では先頭が初期選択。ファイル選択をキャンセルしても下書きに戻れるようにする。
+            var labels = hasPathDraft ? [pathLabel, browseLabel] : [browseLabel, pathLabel];
             var choice = labels[editor.menuarray(labels) - 1];
             if (!choice) return null;
             var inputFile;
             if (choice === browseLabel) {
-                inputFile = selectInputFile(source, draftPath);
+                inputFile = selectInputFile(source, draftPath, hasPathDraft);
             } else {
                 var pathInput = promptInputPath(draftPath, returnToMenuOnInputCancel);
                 draftPath = pathInput.text;
                 inputFile = pathInput.accepted ? draftPath : null;
+                hasPathDraft = true;
             }
             if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
-            // 秀丸では先頭が初期選択。ファイル選択のキャンセル後もパス入力の順序を保持する。
-            if (choice === pathLabel) labels = [pathLabel, browseLabel];
         }
     }
 
@@ -402,9 +403,9 @@ function createMindLsp() {
         }
     }
 
-    function selectInputFile(source, previous) {
+    function selectInputFile(source, previous, browseFromDraft) {
         var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-        var selected = browseInputFile(inputBrowseDefaults(folder, previous));
+        var selected = browseInputFile(inputBrowseDefaults(folder, previous, browseFromDraft));
         return selected ? inputPathForSettings(source, selected) : null;
     }
 
@@ -459,7 +460,7 @@ function createMindLsp() {
         }
     }
 
-    function inputBrowseDefaults(sourceFolder, inputFile) {
+    function inputBrowseDefaults(sourceFolder, inputFile, browseFromDraft) {
         var fallback = { folder: sourceFolder, fileName: "" };
         if (!inputFile) return fallback;
         var path = inputFile.replace(/\//g, "\\");
@@ -478,10 +479,32 @@ function createMindLsp() {
         var folder = path.slice(0, nameStart);
         var defaults = { folder: folder, fileName: path.slice(nameStart) };
         if (folder.toLowerCase() === sourceFolder.toLowerCase()) return defaults;
+        if (browseFromDraft) return draftBrowseDefaults(defaults, fallback);
         var attributes = editor.existfile(folder.replace(/([^:])\\$/, "$1"), 1);
         if (attributes > 0 && (attributes & 0x10)) return defaults;
         // ドライブや共有のルートは、フォルダーの属性を取得できないことがある。
         return editor.existfile(folder + "*") ? defaults : fallback;
+    }
+
+    function draftBrowseDefaults(defaults, fallback) {
+        try {
+            var files = hidemaru.createObject("Scripting.FileSystemObject");
+            var folder = files.GetAbsolutePathName(defaults.folder);
+            var volume = files.GetDriveName(folder);
+            if (!volume) return fallback;
+            var root = volume + "\\";
+            var fileName = defaults.fileName;
+            while (folder && folder.length >= volume.length) {
+                var candidate = folder.replace(/\\?$/, "\\");
+                if (files.FolderExists(candidate)) return { folder: candidate, fileName: fileName };
+                if (candidate === root) break;
+                folder = files.GetParentFolderName(folder);
+                fileName = "";
+            }
+        } catch (error) {
+            // 入力途中のパスを解決できない場合はソースのフォルダーを使う。
+        }
+        return fallback;
     }
 
     function loadRunOptions(source, required) {
