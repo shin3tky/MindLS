@@ -161,12 +161,18 @@ function createMindLsp() {
             "標準入力の指定を消去して実行(&D)",
             "見つからなかったファイルのパスをコピー(&P)",
             "エクスプローラーでフォルダーを開く(&E)",
-            "保存済みのファイルを再確認して実行(&R)",
+            "",
             "実行をキャンセル(&C)"
         ];
+        var checkedPath;
+        if (returnOnFocus && savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
         var choice;
         do {
+            if (checkedPath) missingPath = checkedPath;
             labels[0] = "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&");
+            labels[5] = "保存済みのファイルを再確認して実行(&R)";
+            if (checkedPath === "") labels[5] += "\t元の場所に戻っています";
+            else if (checkedPath) labels[5] += "\tまだ見つかりません";
             choice = editor.menuarray(labels);
             if (choice === 4) {
                 editor.setclipboard(missingPath);
@@ -174,12 +180,10 @@ function createMindLsp() {
                 returnOnFocus = true;
             }
             if (choice === 6) {
-                var checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
+                checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
                 if (checkedPath === "") return { inputFile: savedInputFile, saveOptions: false };
                 if (checkedPath === null) {
                     editor.message("保存済みの標準入力ファイルを確認できませんでした。");
-                } else {
-                    missingPath = checkedPath;
                 }
             }
         } while (choice === 4 || choice === 6);
