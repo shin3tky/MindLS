@@ -372,11 +372,30 @@ function createMindLsp() {
             } else {
                 var pathInput = promptInputPath(draftPath, returnToMenuOnInputCancel);
                 draftPath = pathInput.text;
-                inputFile = pathInput.accepted ? draftPath : null;
                 hasPathDraft = true;
+                inputFile = null;
+                if (pathInput.accepted) {
+                    inputFile = returnToMenuOnInputCancel ? acceptRunInputPath(source, draftPath) : draftPath;
+                }
             }
             if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
         }
+    }
+
+    function acceptRunInputPath(source, inputFile) {
+        var sourceFolder = source.slice(0, source.lastIndexOf("\\") + 1);
+        var path = resolveInputBrowsePath(sourceFolder, inputFile);
+        if (!path) return inputFile;
+        var defaults;
+        try {
+            var files = hidemaru.createObject("Scripting.FileSystemObject");
+            defaults = existingFolderDefaults(files, path);
+        } catch (error) {
+            return inputFile;
+        }
+        if (!defaults) return inputFile;
+        var selected = browseInputFile(defaults);
+        return selected ? inputPathForSettings(source, selected) : null;
     }
 
     function promptInputPath(previous, keepDraft) {
@@ -462,19 +481,8 @@ function createMindLsp() {
 
     function inputBrowseDefaults(sourceFolder, inputFile, browseFromDraft) {
         var fallback = { folder: sourceFolder, fileName: "" };
-        if (!inputFile) return fallback;
-        var path = inputFile.replace(/\//g, "\\");
-        if (/^\\(?!\\)/.test(path)) {
-            var volume = /^(?:[a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(sourceFolder);
-            if (!volume) return fallback;
-            path = volume[0] + path;
-        } else if (!/^(?:[a-z]:\\|\\\\)/i.test(path)) {
-            if (/^[a-z]:/i.test(path)) {
-                if (path.slice(0, 2).toLowerCase() !== sourceFolder.slice(0, 2).toLowerCase()) return fallback;
-                path = path.slice(2);
-            }
-            path = sourceFolder + path;
-        }
+        var path = resolveInputBrowsePath(sourceFolder, inputFile);
+        if (!path) return fallback;
         var nameStart = path.lastIndexOf("\\") + 1;
         var folder = path.slice(0, nameStart);
         var defaults = { folder: folder, fileName: path.slice(nameStart) };
@@ -486,18 +494,35 @@ function createMindLsp() {
         return editor.existfile(folder + "*") ? defaults : fallback;
     }
 
+    function resolveInputBrowsePath(sourceFolder, inputFile) {
+        if (!inputFile) return "";
+        var path = inputFile.replace(/\//g, "\\");
+        if (/^\\(?!\\)/.test(path)) {
+            var volume = /^(?:[a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(sourceFolder);
+            if (!volume) return "";
+            path = volume[0] + path;
+        } else if (!/^(?:[a-z]:\\|\\\\)/i.test(path)) {
+            if (/^[a-z]:/i.test(path)) {
+                if (path.slice(0, 2).toLowerCase() !== sourceFolder.slice(0, 2).toLowerCase()) return "";
+                path = path.slice(2);
+            }
+            path = sourceFolder + path;
+        }
+        return path;
+    }
+
+    function existingFolderDefaults(files, path) {
+        if (!files.FolderExists(path)) return null;
+        return { folder: files.GetAbsolutePathName(path).replace(/\\?$/, "\\"), fileName: "" };
+    }
+
     function draftBrowseDefaults(defaults, fallback) {
         try {
             var files = hidemaru.createObject("Scripting.FileSystemObject");
-            var folder = defaults.folder;
+            var folderDefaults = existingFolderDefaults(files, defaults.folder + defaults.fileName);
+            if (folderDefaults) return folderDefaults;
+            var folder = files.GetAbsolutePathName(defaults.folder);
             var fileName = defaults.fileName;
-            // 末尾に区切りがなくても、既存のフォルダーならパス全体を使う。
-            var path = folder + fileName;
-            if (files.FolderExists(path)) {
-                folder = path;
-                fileName = "";
-            }
-            folder = files.GetAbsolutePathName(folder);
             var volume = files.GetDriveName(folder);
             if (!volume) return fallback;
             var root = volume + "\\";
