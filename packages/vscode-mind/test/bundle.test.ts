@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,4 +100,36 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
       rmSync(directory, { recursive: true, force: true });
     }
   }, 25_000);
+
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('アウトプット枠用の実行で引数と指定ファイルの標準入力を渡す', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
+    const sourceDirectory = join(directory, 'source');
+    const source = join(sourceDirectory, 'echoargs.src');
+    const input = join(directory, '入力 データ.txt');
+    try {
+      mkdirSync(sourceDirectory);
+      writeFileSync(source, [
+        'メインとは',
+        '　　値は　文字列',
+        '　起動引数個数を　回数指定し',
+        '　　回数の　起動引数を　値に　入れ',
+        '　　「引数 = [」を　表示し　値を　表示し　「]」を　一行表示し',
+        '　繰り返し',
+        '　文字列入力し　値に　入れ',
+        '　「入力 = [」を　表示し　値を　表示し　「]」を　一行表示すること。',
+        '',
+      ].join('\r\n'));
+      writeFileSync(input, '標準入力の日本語\r\n');
+      const result = spawnSync(process.execPath, [
+        join(DIST, 'windows-run.js'), '--file', source, 'file', mind9Home!, input, '日本語 引数 & %f', '引用"符', '', '末尾\\',
+      ], { encoding: 'utf8', timeout: 10_000 });
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout.replaceAll('\r\n', '\n')).toContain([
+        '引数 = [日本語 引数 & %f]', '引数 = [引用"符]', '引数 = []', '引数 = [末尾\\]', '入力 = [標準入力の日本語]',
+      ].join('\n'));
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 15_000);
 });

@@ -17,21 +17,27 @@ interface RunOptions extends CompileInput {
 
 const execFileAsync = promisify(execFile);
 
-async function readInput(directory: string, inputFile: string): Promise<Buffer | undefined> {
-  if (inputFile === '') return undefined;
-  const root = await realpath(directory);
+async function readInput(directory: string, inputFile: string, outputPane: boolean): Promise<Buffer | undefined> {
+  if (inputFile === '') return outputPane ? Buffer.alloc(0) : undefined;
+  const label = outputPane ? '標準入力ファイル' : 'mind.run.inputFile';
+  const invalid = outputPane ? '標準入力には通常ファイルを指定してください。' :
+    'mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。';
+  const root = outputPane ? directory : await realpath(directory);
   const input = await realpath(resolve(root, inputFile));
-  const path = relative(root, input);
-  if (isAbsolute(path) || path === '' || path.split(sep)[0] === '..') {
-    throw new Error('mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。');
+  if (!outputPane) {
+    // VS Code のワークスペース設定から読める範囲をソースフォルダー内に保つ。
+    const path = relative(root, input);
+    if (isAbsolute(path) || path === '' || path.split(sep)[0] === '..') {
+      throw new Error(invalid);
+    }
   }
   const handle = await open(input, 'r');
   try {
     if (!(await handle.stat()).isFile()) {
-      throw new Error('mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。');
+      throw new Error(invalid);
     }
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await handle.readFile());
-    return encodeWindows(text, 'mind.run.inputFile');
+    return encodeWindows(text, label);
   } finally {
     await handle.close();
   }
@@ -39,9 +45,10 @@ async function readInput(directory: string, inputFile: string): Promise<Buffer |
 
 async function run(options: RunOptions, args: string[], signal: AbortSignal, outputPane: boolean): Promise<number> {
   const directory = dirname(options.path);
-  const input = outputPane ? Buffer.alloc(0) : await readInput(directory, options.inputFile);
+  const input = await readInput(directory, options.inputFile, outputPane);
   // Windows の起動 API は UTF-16 を受け取る。Mind が読める文字にそろえてから渡す。
-  const runtimeArgs = args.map((arg) => iconv.decode(encodeWindows(arg, 'mind.run.arguments'), WINDOWS_ENCODING));
+  const argumentLabel = outputPane ? 'コマンドライン引数' : 'mind.run.arguments';
+  const runtimeArgs = args.map((arg) => iconv.decode(encodeWindows(arg, argumentLabel), WINDOWS_ENCODING));
   return await withWindowsBuild(options, options.home, async ({ result, executable, compilerBin, env }) => {
     if (result.output !== '') process.stdout.write(result.output);
     if (!result.ok) {
@@ -107,13 +114,13 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal, out
 }
 
 async function main(): Promise<void> {
-  const [mode = '', argument = '', library = 'file', home = ''] = process.argv.slice(2);
+  const [mode = '', argument = '', library = 'file', home = '', inputFile = '', ...fileArgs] = process.argv.slice(2);
   const outputPane = mode === '--file';
   let options: RunOptions;
   let args: string[];
   if (outputPane) {
-    options = { path: argument, library, home, inputFile: '' };
-    args = [];
+    options = { path: argument, library, home, inputFile };
+    args = fileArgs;
     console.log(`[Mind 9] ビルドして実行 ${options.path}`);
   } else {
     // VS Code の実行タスクは、設定と NUL 区切りの実行引数を Base64 で渡す。
