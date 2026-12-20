@@ -1,0 +1,11 @@
+hidemaruversion "9.30.0";
+
+$mindls_dir = currentmacrodirectory;
+$mindls_ini = $mindls_dir + "\\hidemaru-mind.ini";
+$mindls_node = getinistrw($mindls_ini, "server", "node");
+$mindls_script = getinistrw($mindls_ini, "server", "script");
+$mindls_root = getinistrw($mindls_ini, "server", "root");
+
+jsmode @"JScript\hidemaru_mind";
+execjs $mindls_dir + "\\hidemaru-mind.js";
+endmacro;
