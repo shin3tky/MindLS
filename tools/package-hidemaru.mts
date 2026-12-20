@@ -18,7 +18,7 @@ try {
   const server = await bundleLanguageServer(staging, 'mind-language-server.cjs');
   const runner = await bundleWindowsRunner(staging, 'windows-run.cjs');
   const entries = new Map<string, string>();
-  for (const name of ['hidemaru-mind.mac', 'hidemaru-mind.js', 'README.md']) {
+  for (const name of ['hidemaru-mind.mac', 'hidemaru-mind-run-saved.mac', 'hidemaru-mind.js', 'README.md']) {
     entries.set(name, join(macro, name));
   }
   entries.set('LICENSE', join(repoRoot, 'LICENSE'));

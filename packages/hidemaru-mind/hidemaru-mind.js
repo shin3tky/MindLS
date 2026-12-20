@@ -3,7 +3,11 @@ var mindLsp;
 if (!mindLsp) {
     mindLsp = createMindLsp();
 }
-mindLsp.run();
+if (hidemaru.getVar("#mindls_run_saved") === 1) {
+    mindLsp.runSaved();
+} else {
+    mindLsp.run();
+}
 
 function createMindLsp() {
     var editor = hidemaruGlobal;
@@ -42,10 +46,7 @@ function createMindLsp() {
         if (!session) {
             start(path, saved);
         } else if (saved) {
-            if (!session.stopping) {
-                session.savePending = true;
-                if (session.ready) sync(session);
-            }
+            syncSaved(path);
         } else if (event === 0) {
             showMenu(session);
         }
@@ -64,7 +65,7 @@ function createMindLsp() {
         }
         if (/\.src$/i.test(current.path)) {
             labels.push("Mind 9 でビルドして実行(&B)", "Mind 9 でビルドして実行（保存済み設定）(&E)");
-            actions.push(buildAndRun, function (document) { buildAndRun(document, true); });
+            actions.push(function () { buildAndRun(current.path, false); }, runSaved);
         }
         labels.push("診断一覧(&I)", "Mind サーバーを停止(&S)");
         actions.push(showDiagnostics, function () {
@@ -75,7 +76,16 @@ function createMindLsp() {
         if (choice > 0) actions[choice - 1](current);
     }
 
-    function buildAndRun(current, useSavedOptions) {
+    function runSaved() {
+        var path = hidemaru.getFileFullPath();
+        if (!path || !/\.src$/i.test(path)) {
+            editor.message("保存済みの Mind ソース (.src) を開いてください。");
+            return;
+        }
+        buildAndRun(path, true);
+    }
+
+    function buildAndRun(path, useSavedOptions) {
         var directory = hidemaru.getVar("$mindls_dir");
         var runner = directory + "\\windows-run.cjs";
         if (!editor.existfile(runner)) runner = directory + "\\..\\mind-compiler\\dist\\windows-run.js";
@@ -90,19 +100,18 @@ function createMindLsp() {
             editor.message("[server] node のパス設定を確認してください。");
             return;
         }
-        var options = loadRunOptions(current.path, useSavedOptions);
+        var options = loadRunOptions(path, useSavedOptions);
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
         if (editor.updated()) {
             if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
-            if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== current.path) return;
+            if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== path) return;
             // マクロ内の保存では自動起動マクロが呼ばれない。
-            current.savePending = true;
-            sync(current);
+            syncSaved(path);
         }
         var mode = useSavedOptions ? " --file " : " --remember-file ";
         var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + mode +
-            quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
+            quoteWindowsArgument(path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
             " " + quoteWindowsArgument(options.inputFile);
         for (var i = 0; i < options.arguments.length; i++) command += " " + quoteWindowsArgument(options.arguments[i]);
         // 入力ファイルはランナーが読み、UTF-8 の出力はアウトプット枠に追記。% 展開は無効。
@@ -272,6 +281,12 @@ function createMindLsp() {
         }
         sync(current);
         current.timer = hidemaru.setTimeout(function () { watch(current); }, 300);
+    }
+
+    function syncSaved(path) {
+        if (!session || session.path !== path || session.stopping) return;
+        session.savePending = true;
+        if (session.ready) sync(session);
     }
 
     function sync(current) {
@@ -671,7 +686,7 @@ function createMindLsp() {
     }
 
     return {
-        run: run, applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
+        run: run, runSaved: runSaved, applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
 }
