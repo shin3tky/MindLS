@@ -55,15 +55,19 @@ function createMindLsp() {
             editor.message(current.stopping ? "Mind サーバーを停止しています。" : "Mind サーバーを起動しています。");
             return;
         }
-        var choice = editor.menuarray(["定義へジャンプ(&D)", "診断一覧(&I)", "Mind サーバーを停止(&S)"]);
-        if (choice === 1) {
-            definition(current);
-        } else if (choice === 2) {
-            showDiagnostics(current);
-        } else if (choice === 3) {
+        var labels = ["定義へジャンプ(&D)"];
+        var actions = [definition];
+        if (current.preparesRename) {
+            labels.push("名前の変更・置換(&R)");
+            actions.push(rename);
+        }
+        labels.push("診断一覧(&I)", "Mind サーバーを停止(&S)");
+        actions.push(showDiagnostics, function () {
             pausedPath = current.path;
             stop(current);
-        }
+        });
+        var choice = editor.menuarray(labels);
+        if (choice > 0) actions[choice - 1](current);
     }
 
     function start(path, saved) {
@@ -116,6 +120,7 @@ function createMindLsp() {
                     capabilities: {
                         general: { positionEncodings: ["utf-16"] },
                         textDocument: {
+                            rename: { prepareSupport: true },
                             synchronization: { didSave: true },
                             publishDiagnostics: { versionSupport: true },
                             semanticTokens: {
@@ -136,6 +141,7 @@ function createMindLsp() {
                     notify(current, "initialized", {});
                     current.ready = true;
                     current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
+                    current.preparesRename = !!(result.capabilities.renameProvider && result.capabilities.renameProvider.prepareProvider);
                     var semantic = result.capabilities.semanticTokensProvider;
                     if (semantic && semantic.full) {
                         current.legend = semantic.legend;
@@ -314,6 +320,125 @@ function createMindLsp() {
         editor.moveto_wcs(target.character, target.line + 1);
     }
 
+    function rename(current) {
+        if (!sync(current)) return;
+        var operation = {
+            version: current.version,
+            params: {
+                textDocument: { uri: current.uri },
+                position: { line: editor.lineno() - 1, character: editor.column_wcs() }
+            }
+        };
+        current.rename = operation;
+        request(current, "textDocument/prepareRename", operation.params, function (result, error) {
+            if (!isCurrent(current) || current.rename !== operation || operation.version !== current.version) return;
+            operation.prepared = { result: result, error: error };
+            post("promptRename");
+        });
+    }
+
+    function promptRename() {
+        var current = session;
+        var operation = current && current.rename;
+        if (!operation || !operation.prepared || !isCurrent(current) || operation.version !== current.version ||
+            editor.lineno() - 1 !== operation.params.position.line || editor.column_wcs() !== operation.params.position.character) return;
+        var prepared = operation.prepared;
+        if (prepared.error || !prepared.result) {
+            current.rename = null;
+            editor.message(prepared.error ? prepared.error.message : "この位置の単語は名前を変更できません。");
+            return;
+        }
+        var name = editor.input("新しい名前を入力してください。送り仮名を入力する場合は終止形にしてください。", prepared.result.placeholder);
+        if (!name || name === prepared.result.placeholder || !isCurrent(current)) {
+            current.rename = null;
+            return;
+        }
+        operation.params.newName = name;
+        request(current, "textDocument/rename", operation.params, function (result, error) {
+            if (!isCurrent(current) || current.rename !== operation || operation.version !== current.version) return;
+            operation.edit = { result: result, error: error };
+            post("applyRename");
+        });
+    }
+
+    function applyRename() {
+        var current = session;
+        var operation = current && current.rename;
+        if (!operation || !operation.edit) return;
+        current.rename = null;
+        if (!isCurrent(current) || operation.version !== current.version) return;
+        var response = operation.edit;
+        if (response.error) {
+            editor.message(response.error.message);
+            return;
+        }
+        var result = response.result;
+        if (!result || !result.changes || result.documentChanges) {
+            editor.message("このファイルの名前変更に使える編集がありません。");
+            return;
+        }
+        for (var uri in result.changes) {
+            if (uri !== current.uri) {
+                editor.message("編集中のファイル以外を含む名前変更はできません。");
+                return;
+            }
+        }
+        var replacement = renameReplacement(hidemaru.getTotalText(), result.changes[current.uri]);
+        if (!replacement) {
+            editor.message("名前変更の範囲を確認できませんでした。");
+            return;
+        }
+        if (editor.readonly() || editor.browsemode() || !editor.setselectionrange(replacement.selection)) {
+            editor.message("名前を変更する範囲を編集できません。");
+            return;
+        }
+        editor.begingroupundo();
+        try {
+            editor.insert(replacement.text.replace(/\r\n/g, "\n"));
+        } finally {
+            editor.endgroupundo();
+        }
+        sync(current);
+    }
+
+    function renameReplacement(text, edits) {
+        if (typeof text !== "string" || !(edits instanceof Array) || edits.length === 0) return null;
+        // getTotalText は改行を CRLF で返す。LSP と秀丸の wcs はともに UTF-16 単位。
+        var lines = text.split("\r\n");
+        var offsets = [0];
+        for (var i = 1; i < lines.length; i++) offsets[i] = offsets[i - 1] + lines[i - 1].length + 2;
+        function offset(position) {
+            if (!position || Math.floor(position.line) !== position.line || position.line < 0 || position.line >= lines.length ||
+                Math.floor(position.character) !== position.character || position.character < 0 ||
+                position.character > lines[position.line].length) return -1;
+            return offsets[position.line] + position.character;
+        }
+        var changes = [];
+        for (var j = 0; j < edits.length; j++) {
+            var edit = edits[j];
+            if (!edit || !edit.range || typeof edit.newText !== "string") return null;
+            var start = offset(edit.range.start);
+            var end = offset(edit.range.end);
+            if (start < 0 || end <= start) return null;
+            changes.push({ start: start, end: end, edit: edit });
+        }
+        changes.sort(function (a, b) { return a.start - b.start; });
+        var cursor = changes[0].start;
+        var pieces = [];
+        for (var k = 0; k < changes.length; k++) {
+            var change = changes[k];
+            if (change.start < cursor) return null;
+            pieces.push(text.slice(cursor, change.start), change.edit.newText);
+            cursor = change.end;
+        }
+        var first = changes[0].edit.range.start;
+        var last = changes[changes.length - 1].edit.range.end;
+        return {
+            selection: { unit: "wcs", line1: first.line + 1, col1: first.character, line2: last.line + 1, col2: last.character },
+            text: pieces.join("")
+        };
+    }
+
     function send(current, message) {
         message.jsonrpc = "2.0";
         var body = JSON.stringify(message);
@@ -421,7 +546,7 @@ function createMindLsp() {
     }
 
     return {
-        run: run, applyJump: applyJump,
+        run: run, applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
 }
