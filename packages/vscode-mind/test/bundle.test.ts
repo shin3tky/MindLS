@@ -101,6 +101,32 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
     }
   }, 25_000);
 
+  it('秀丸の実行設定だけを変更・消去できる', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行設定 '));
+    const source = join(directory, 'settings.src');
+    const inputFile = '存在しない 入力.txt';
+    const args = ['日本語 引数 & %f', '引用"符', ''];
+    const sourceText = 'コンパイルできないソース。';
+    const save = (input: string, runtimeArgs: string[]) => spawnSync(process.execPath, [
+      join(DIST, 'windows-run.js'), '--save-options', source, input, ...runtimeArgs,
+    ], { encoding: 'utf8', timeout: 10_000 });
+    const settings = () => JSON.parse(readFileSync(source + '.hidemaru-mind.json', 'utf8').replace(/^\ufeff/, ''));
+    try {
+      writeFileSync(source, sourceText);
+      const changed = save(inputFile, args);
+      expect(changed.status, changed.stderr).toBe(0);
+      expect(changed.stdout.trim()).toBe('[Mind 9] 実行設定を保存しました。');
+      expect(settings()).toEqual({ arguments: args, inputFile });
+
+      const cleared = save('', []);
+      expect(cleared.status, cleared.stderr).toBe(0);
+      expect(settings()).toEqual({ arguments: [], inputFile: '' });
+      expect(readFileSync(source, 'utf8')).toBe(sourceText);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 25_000);
+
   it.skipIf(process.platform !== 'win32' || !mind9Home)('秀丸向けの実行で引数と標準入力ファイルを渡して保存する', () => {
     const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
     const sourceDirectory = join(directory, 'source');

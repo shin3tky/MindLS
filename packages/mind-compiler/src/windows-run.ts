@@ -17,14 +17,14 @@ interface RunOptions extends CompileInput {
 
 const execFileAsync = promisify(execFile);
 
-async function rememberRunOptions(options: RunOptions, args: string[]): Promise<void> {
-  const source = resolve(options.path);
+async function saveRunOptions(sourcePath: string, inputFile: string, args: string[]): Promise<void> {
+  const source = resolve(sourcePath);
   const settings = source + '.hidemaru-mind.json';
   const temporaryDirectory = await mkdtemp(join(dirname(source), '.hidemaru-mind-'));
   try {
     const temporary = join(temporaryDirectory, 'run.json');
     // BOM で秀丸の文字コード判定を固定し、書き込みが完了してから設定を置き換える。
-    const body = JSON.stringify({ arguments: args, inputFile: options.inputFile }, null, 2);
+    const body = JSON.stringify({ arguments: args, inputFile }, null, 2);
     await writeFile(temporary, `\ufeff${body}\n`, 'utf8');
     await rename(temporary, settings);
   } finally {
@@ -129,7 +129,21 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal, out
 }
 
 async function main(): Promise<void> {
-  const [mode = '', argument = '', library = 'file', home = '', inputFile = '', ...fileArgs] = process.argv.slice(2);
+  const [mode = '', argument = '', ...parameters] = process.argv.slice(2);
+  if (mode === '--save-options') {
+    const [inputFile = '', ...args] = parameters;
+    if (!/\.src$/i.test(argument)) throw new Error('実行設定の保存先となる .src を指定してください。');
+    try {
+      await saveRunOptions(argument, inputFile, args);
+      console.log('[Mind 9] 実行設定を保存しました。');
+    } catch (error) {
+      console.error('[Mind 9] 実行設定を保存できませんでした。', error instanceof Error ? error.message : String(error));
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  const [library = 'file', home = '', inputFile = '', ...fileArgs] = parameters;
   const remember = mode === '--remember-file';
   const outputPane = remember || mode === '--file';
   let options: RunOptions;
@@ -153,7 +167,7 @@ async function main(): Promise<void> {
   try {
     if (remember) {
       try {
-        await rememberRunOptions(options, args);
+        await saveRunOptions(options.path, options.inputFile, args);
       } catch (error) {
         console.log('[Mind 9] 実行設定を保存できませんでした。', error instanceof Error ? error.message : String(error));
       }
