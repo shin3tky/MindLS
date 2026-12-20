@@ -155,6 +155,7 @@ function createMindLsp() {
             "今回だけ標準入力なしで実行(&N)",
             "標準入力の指定を消去して実行(&D)",
             "見つからなかったファイルのパスをコピー(&P)",
+            "エクスプローラーでフォルダーを開く(&E)",
             "実行をキャンセル(&C)"
         ]);
         if (choice === 1) {
@@ -166,7 +167,19 @@ function createMindLsp() {
             editor.setclipboard(missingPath);
             if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
         }
+        if (choice === 5) openInputFolder(source, missingPath);
         return null;
+    }
+
+    function openInputFolder(source, missingPath) {
+        var sourceFolder = source.slice(0, source.lastIndexOf("\\") + 1);
+        var folder = inputBrowseDefaults(sourceFolder, missingPath).folder;
+        try {
+            var shell = hidemaru.createObject("Shell.Application");
+            shell.Explore(folder);
+        } catch (error) {
+            editor.message("エクスプローラーでフォルダーを開けませんでした。\r\n" + folder);
+        }
     }
 
     function editRunOptions(path) {
