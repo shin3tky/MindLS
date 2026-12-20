@@ -163,7 +163,8 @@ function createMindLsp() {
             "エクスプローラーでフォルダーを開く(&E)",
             "",
             "実行をキャンセル(&C)",
-            "復元したファイルを保存して実行(&S)"
+            "復元したファイルを保存して実行(&S)",
+            "復元したファイルで今回だけ実行(&T)"
         ];
         var selectedInputPath = resumedInputMenu && resumedInputMenu.isSelection ? missingPath : "";
         var checkedPath;
@@ -183,7 +184,7 @@ function createMindLsp() {
             // ファイル選択からメニューに戻ったときは、Enter で選び直せるようにする。
             var preferRecheck = checkedPath === "" && !selectedInputPath && choice !== 1;
             var order = preferRecheck ? [6, 1, 2, 3, 4, 5, 7] : [1, 2, 3, 4, 5, 6, 7];
-            if (selectedInputPath && checkedPath === "") order.splice(1, 0, 8);
+            if (selectedInputPath && checkedPath === "") order.splice(1, 0, 8, 9);
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i] - 1]);
             choice = order[editor.menuarray(menuLabels) - 1] || 0;
@@ -205,21 +206,22 @@ function createMindLsp() {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
             }
-            if (choice === 6 || choice === 8) {
-                var saveSelection = choice === 8;
-                if (!saveSelection) selectedInputPath = "";
+            if (choice === 6 || choice === 8 || choice === 9) {
+                var useSelection = choice !== 6;
+                if (!useSelection) selectedInputPath = "";
                 inputToRecheck = selectedInputPath || savedInputFile;
                 checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
                 if (checkedPath === "") {
-                    var inputToRun = saveSelection ? inputPathForSettings(source, selectedInputPath) : savedInputFile;
+                    var saveSelection = choice === 8;
+                    var inputToRun = saveSelection ? inputPathForSettings(source, inputToRecheck) : inputToRecheck;
                     return { inputFile: inputToRun, saveOptions: saveSelection };
                 }
                 if (checkedPath === null) {
-                    editor.message(saveSelection ? "復元した標準入力ファイルを確認できませんでした。" :
+                    editor.message(useSelection ? "復元した標準入力ファイルを確認できませんでした。" :
                         "保存済みの標準入力ファイルを確認できませんでした。");
                 }
             }
-        } while (choice === 1 || choice === 4 || choice === 6 || choice === 8);
+        } while (choice === 1 || choice === 4 || choice === 6 || choice === 8 || choice === 9);
         if (choice === 5 && openInputFolder(source, missingPath)) {
             deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath });
         }
