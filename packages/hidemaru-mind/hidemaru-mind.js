@@ -222,7 +222,7 @@ function createMindLsp() {
                 checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
                 var saveSelection = choice === "saveRestoredAndRun";
                 var sourceSaveConfirmed = false;
-                if (checkedPath === "" && saveSelection && editor.updated()) {
+                if (checkedPath === "" && useSelection && editor.updated()) {
                     if (!confirmSourceSave()) return null;
                     sourceSaveConfirmed = true;
                     checkedPath = findMissingInputPath(command, source, inputToRecheck);
