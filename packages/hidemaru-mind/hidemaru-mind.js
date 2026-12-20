@@ -63,8 +63,8 @@ function createMindLsp() {
             actions.push(rename);
         }
         if (/\.src$/i.test(current.path)) {
-            labels.push("Mind 9 でビルドして実行(&B)");
-            actions.push(buildAndRun);
+            labels.push("Mind 9 でビルドして実行(&B)", "Mind 9 でビルドして実行（保存済み設定）(&E)");
+            actions.push(buildAndRun, function (document) { buildAndRun(document, true); });
         }
         labels.push("診断一覧(&I)", "Mind サーバーを停止(&S)");
         actions.push(showDiagnostics, function () {
@@ -75,7 +75,7 @@ function createMindLsp() {
         if (choice > 0) actions[choice - 1](current);
     }
 
-    function buildAndRun(current) {
+    function buildAndRun(current, useSavedOptions) {
         var directory = hidemaru.getVar("$mindls_dir");
         var runner = directory + "\\windows-run.cjs";
         if (!editor.existfile(runner)) runner = directory + "\\..\\mind-compiler\\dist\\windows-run.js";
@@ -90,22 +90,9 @@ function createMindLsp() {
             editor.message("[server] node のパス設定を確認してください。");
             return;
         }
-        var previous = loadRunOptions(current.path) || { arguments: [], inputFile: "" };
-        var argumentsText = editor.input(
-            'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
-            previous.arguments.length ? JSON.stringify(previous.arguments) : ""
-        );
-        if (!editor.result()) return;
-        var args = parseRunArguments(argumentsText);
-        if (!args) {
-            editor.message('引数は ["引数1", "引数2"] のように文字列の配列で入力してください。NUL 文字は使えません。');
-            return;
-        }
-        var inputFile = editor.input(
-            "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
-            previous.inputFile
-        );
-        if (!editor.result()) return;
+        var options = loadRunOptions(current.path, useSavedOptions);
+        if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
+        if (!options) return;
         if (editor.updated()) {
             if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
             if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== current.path) return;
@@ -113,17 +100,40 @@ function createMindLsp() {
             current.savePending = true;
             sync(current);
         }
-        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + " --remember-file " +
+        var mode = useSavedOptions ? " --file " : " --remember-file ";
+        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + mode +
             quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
-            " " + quoteWindowsArgument(inputFile);
-        for (var i = 0; i < args.length; i++) command += " " + quoteWindowsArgument(args[i]);
+            " " + quoteWindowsArgument(options.inputFile);
+        for (var i = 0; i < options.arguments.length; i++) command += " " + quoteWindowsArgument(options.arguments[i]);
         // 入力ファイルはランナーが読み、UTF-8 の出力はアウトプット枠に追記。% 展開は無効。
         editor.runex(command, 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
     }
 
-    function loadRunOptions(source) {
+    function promptRunOptions(previous) {
+        var argumentsText = editor.input(
+            'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
+            previous.arguments.length ? JSON.stringify(previous.arguments) : ""
+        );
+        if (!editor.result()) return null;
+        var args = parseRunArguments(argumentsText);
+        if (!args) {
+            editor.message('引数は ["引数1", "引数2"] のように文字列の配列で入力してください。NUL 文字は使えません。');
+            return null;
+        }
+        var inputFile = editor.input(
+            "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
+            previous.inputFile
+        );
+        if (!editor.result()) return null;
+        return { arguments: args, inputFile: inputFile };
+    }
+
+    function loadRunOptions(source, required) {
         var file = source + ".hidemaru-mind.json";
-        if (!editor.existfile(file)) return null;
+        if (!editor.existfile(file)) {
+            if (required) editor.message("保存済みの実行設定がありません。「Mind 9 でビルドして実行」で指定してください。");
+            return null;
+        }
         var options = parseJson(hidemaru.loadTextFile(file));
         if (options && validRunArguments(options.arguments) && typeof options.inputFile === "string" &&
                 !/[\0\r\n]/.test(options.inputFile)) return options;
