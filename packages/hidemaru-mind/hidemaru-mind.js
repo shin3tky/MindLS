@@ -366,7 +366,7 @@ function createMindLsp() {
             if (!choice) return null;
             var inputFile;
             if (choice === browseLabel) {
-                inputFile = selectInputFile(source, previous);
+                inputFile = selectInputFile(source, draftPath);
             } else {
                 var pathInput = promptInputPath(draftPath, returnToMenuOnInputCancel);
                 draftPath = pathInput.text;
