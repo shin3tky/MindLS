@@ -118,12 +118,18 @@ function createMindLsp() {
         var sourceSaveConfirmed = false;
         if (useSavedOptions && (resumedInputMenu || options.inputFile)) {
             var missingPath = resumedInputMenu ? resumedInputMenu.path : findMissingInputPath(command, path, options.inputFile);
+            if (missingPath === "" && editor.updated()) {
+                if (!confirmSourceSave()) return;
+                sourceSaveConfirmed = true;
+                missingPath = findMissingInputPath(command, path, options.inputFile);
+            }
             if (missingPath === null) {
                 editor.message("保存済みの標準入力ファイルを確認できませんでした。");
                 return;
             }
             if (missingPath) {
-                var missingInput = promptMissingInput(command, path, options.inputFile, missingPath, resumedInputMenu);
+                var inputMenu = resumedInputMenu || { path: missingPath, checkedPath: sourceSaveConfirmed ? missingPath : undefined };
+                var missingInput = promptMissingInput(command, path, options.inputFile, inputMenu);
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
                 saveInputChange = missingInput.saveOptions;
@@ -160,7 +166,7 @@ function createMindLsp() {
         }
     }
 
-    function promptMissingInput(command, source, savedInputFile, missingPath, resumedInputMenu) {
+    function promptMissingInput(command, source, savedInputFile, inputMenu) {
         var labels = {
             runWithoutInput: "今回だけ標準入力なしで実行(&N)",
             clearInputAndRun: "標準入力の指定を消去して実行(&D)",
@@ -170,10 +176,11 @@ function createMindLsp() {
             saveRestoredAndRun: "復元したファイルを保存して実行(&S)",
             runRestoredOnce: "復元したファイルで今回だけ実行(&T)"
         };
-        var selectedInputPath = resumedInputMenu && resumedInputMenu.isSelection ? missingPath : "";
-        var checkedPath;
+        var missingPath = inputMenu.path;
+        var selectedInputPath = inputMenu.isSelection ? missingPath : "";
+        var checkedPath = inputMenu.checkedPath;
         var inputToRecheck = selectedInputPath || savedInputFile;
-        if (resumedInputMenu && inputToRecheck) checkedPath = findMissingInputPath(command, source, inputToRecheck);
+        if (inputMenu.recheckOnOpen && inputToRecheck) checkedPath = findMissingInputPath(command, source, inputToRecheck);
         var choice;
         while (true) {
             missingPath = selectedInputPath || checkedPath || missingPath;
@@ -202,7 +209,7 @@ function createMindLsp() {
             }
             if (choice === "openFolder") {
                 if (openInputFolder(source, missingPath)) {
-                    deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath });
+                    deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath, recheckOnOpen: true });
                 }
                 return null;
             }
