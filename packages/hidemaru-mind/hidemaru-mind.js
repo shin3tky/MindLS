@@ -358,10 +358,8 @@ function createMindLsp() {
 
     function promptInputFile(previous, source, returnToMenuOnInputCancel) {
         var browseLabel = "標準入力ファイルを選択(&F)";
-        var labels = [
-            browseLabel,
-            "標準入力ファイルのパスを確認・入力(&P)"
-        ];
+        var pathLabel = "標準入力ファイルのパスを確認・入力(&P)";
+        var labels = [browseLabel, pathLabel];
         while (true) {
             var choice = labels[editor.menuarray(labels) - 1];
             if (!choice) return null;
@@ -376,6 +374,8 @@ function createMindLsp() {
                 if (!editor.result()) inputFile = null;
             }
             if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
+            // 秀丸では先頭の項目が初期選択になる。
+            labels = choice === pathLabel ? [pathLabel, browseLabel] : [browseLabel, pathLabel];
         }
     }
 
