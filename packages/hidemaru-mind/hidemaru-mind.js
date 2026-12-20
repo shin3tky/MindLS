@@ -121,7 +121,7 @@ function createMindLsp() {
         var mode = useSavedOptions ? "--file" : "--remember-file";
         var saveInputChange = false;
         var sourceSaveConfirmed = false;
-        if (resumedInputMenu || (options.inputFile && (useSavedOptions || editor.updated()))) {
+        if (resumedInputMenu || options.inputFile) {
             var missingPath = resumedInputMenu ? resumedInputMenu.path : findMissingInputPath(command, path, options.inputFile);
             if (missingPath === "" && editor.updated()) {
                 if (!confirmSourceSave()) return;
