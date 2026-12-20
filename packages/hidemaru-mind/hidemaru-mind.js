@@ -166,30 +166,40 @@ function createMindLsp() {
         ];
         var checkedPath;
         if (recheckOnReturn && savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
+        var missingSelection = "";
         var choice = 0;
         do {
-            if (checkedPath) missingPath = checkedPath;
+            missingPath = missingSelection || checkedPath || missingPath;
             labels[0] = "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&");
             labels[5] = "保存済みのファイルを再確認して実行(&R)";
-            if (checkedPath === "") labels[5] += "\t元の場所に戻っています";
+            if (missingSelection) labels[0] += "（まだ見つかりません）";
+            else if (checkedPath === "") labels[5] += "\t元の場所に戻っています";
             else if (checkedPath) labels[5] += "\tまだ見つかりません";
             // 秀丸は先頭項目を初期選択にする。表示順を変えても処理は元の項目番号で振り分ける。
-            // ファイル選択をキャンセルして戻ったときは、Enter で選び直せるようにする。
-            var preferRecheck = checkedPath === "" && choice !== 1;
+            // ファイル選択からメニューに戻ったときは、Enter で選び直せるようにする。
+            var preferRecheck = checkedPath === "" && !missingSelection && choice !== 1;
             var order = preferRecheck ? [6, 1, 2, 3, 4, 5, 7] : [1, 2, 3, 4, 5, 6, 7];
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i] - 1]);
             choice = order[editor.menuarray(menuLabels) - 1] || 0;
             if (choice === 1) {
                 var inputFile = selectInputFile(source, missingPath);
-                if (inputFile !== null) return { inputFile: inputFile, saveOptions: true };
-                if (savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
+                if (inputFile === null) {
+                    missingSelection = "";
+                    if (savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
+                } else {
+                    var selectedPath = findMissingInputPath(command, source, inputFile);
+                    if (selectedPath === "") return { inputFile: inputFile, saveOptions: true };
+                    if (selectedPath) missingSelection = selectedPath;
+                    else editor.message("選択した標準入力ファイルを確認できませんでした。");
+                }
             }
             if (choice === 4) {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
             }
             if (choice === 6) {
+                missingSelection = "";
                 checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
                 if (checkedPath === "") return { inputFile: savedInputFile, saveOptions: false };
                 if (checkedPath === null) {
