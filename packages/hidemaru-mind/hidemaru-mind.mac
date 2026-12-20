@@ -5,6 +5,9 @@ $mindls_ini = $mindls_dir + "\\hidemaru-mind.ini";
 $mindls_node = getinistrw($mindls_ini, "server", "node");
 $mindls_script = getinistrw($mindls_ini, "server", "script");
 $mindls_root = getinistrw($mindls_ini, "server", "root");
+#mindls_compile_on_save = getininumw($mindls_ini, "compiler", "enabled");
+$mindls_compiler_home = getinistrw($mindls_ini, "compiler", "home");
+$mindls_compiler_library = getinistrw($mindls_ini, "compiler", "library");
 
 $mindls_bundle = $mindls_dir + "\\mind-language-server.cjs";
 if ($mindls_script == "" && existfile($mindls_bundle)) {

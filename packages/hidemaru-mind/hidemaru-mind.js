@@ -9,6 +9,7 @@ function createMindLsp() {
     var editor = hidemaruGlobal;
     var diagnosticLayer = "hidemaru-mind-diagnostics";
     var highlightLayer = "hidemaru-mind-semantic";
+    var compilerSource = "mind (コンパイラ)";
     // ライト、ダークの順。診断の波線とは別のレイヤーで文字色を設定する。
     var tokenColors = {
         "function": ["#184C94", "#7FB4F3"],
@@ -81,6 +82,15 @@ function createMindLsp() {
             editor.message("Mind サーバーのパス設定を確認してください。");
             return;
         }
+        var compileOnSave = hidemaru.getVar("#mindls_compile_on_save") === 1 && /\.src$/i.test(path);
+        var options = { compilerAllowed: compileOnSave };
+        if (compileOnSave) {
+            options.compiler = {
+                enabled: true,
+                windows: { home: hidemaru.getVar("$mindls_compiler_home") }
+            };
+            options.library = hidemaru.getVar("$mindls_compiler_library") || "file";
+        }
         var current = {
             path: path, uri: uri, version: 0, updateCount: -1, nextId: 1, pending: {},
             diagnostics: [], diagnosticVersion: 0, savePending: saved, stderr: "",
@@ -131,7 +141,7 @@ function createMindLsp() {
                             }
                         }
                     },
-                    initializationOptions: { compilerAllowed: false }
+                    initializationOptions: options
                 }, function (result, error) {
                     if (error || !result || !result.capabilities.definitionProvider) {
                         fail(current, "Mind サーバーの初期化に失敗しました。" + (error ? "\r\n" + error.message : ""));
@@ -215,9 +225,24 @@ function createMindLsp() {
             var item = params.diagnostics[i];
             var start = item.range.start;
             var end = item.range.end;
+            var col1 = start.character;
+            var col2 = end.character;
+            if (item.source === compilerSource && start.line === end.line) {
+                // 行全体を対象にする .inf の診断では、LSP の終端が非常に大きな値になる。
+                var line = hidemaru.getLineText(start.line + 1);
+                if (typeof line !== "string") continue;
+                var length = line.replace(/\r\n$/, "").length;
+                col1 = Math.min(col1, length);
+                col2 = Math.min(col2, length);
+                if (col1 === col2 && length > 0) {
+                    // 関連ファイルの診断や起動時エラーは幅が 0 なので、1 文字分を目印にする。
+                    if (col1 === length) col1--;
+                    col2 = col1 + 1;
+                }
+            }
             items.push({
-                line1: start.line + 1, col1: start.character,
-                line2: end.line + 1, col2: end.character,
+                line1: start.line + 1, col1: col1,
+                line2: end.line + 1, col2: col2,
                 wave: item.severity === 1 ? "#E64646" : "#987000"
             });
         }
@@ -282,7 +307,8 @@ function createMindLsp() {
         var lines = [];
         for (var i = 0; i < current.diagnostics.length && i < 20; i++) {
             var diagnostic = current.diagnostics[i];
-            lines.push((diagnostic.range.start.line + 1) + " 行: " + diagnostic.message);
+            var source = diagnostic.source === compilerSource ? "[Mind 9] " : "";
+            lines.push(source + (diagnostic.range.start.line + 1) + " 行: " + diagnostic.message);
         }
         if (current.diagnostics.length > lines.length) {
             lines.push("ほか " + (current.diagnostics.length - lines.length) + " 件");
