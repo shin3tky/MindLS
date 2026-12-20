@@ -162,7 +162,8 @@ function createMindLsp() {
             "見つからなかったファイルのパスをコピー(&P)",
             "エクスプローラーでフォルダーを開く(&E)",
             "",
-            "実行をキャンセル(&C)"
+            "実行をキャンセル(&C)",
+            "復元したファイルを保存して実行(&S)"
         ];
         var selectedInputPath = resumedInputMenu && resumedInputMenu.isSelection ? missingPath : "";
         var checkedPath;
@@ -182,14 +183,15 @@ function createMindLsp() {
             // ファイル選択からメニューに戻ったときは、Enter で選び直せるようにする。
             var preferRecheck = checkedPath === "" && !selectedInputPath && choice !== 1;
             var order = preferRecheck ? [6, 1, 2, 3, 4, 5, 7] : [1, 2, 3, 4, 5, 6, 7];
+            if (selectedInputPath && checkedPath === "") order.splice(1, 0, 8);
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i] - 1]);
             choice = order[editor.menuarray(menuLabels) - 1] || 0;
             if (choice === 1) {
                 var inputFile = selectInputFile(source, missingPath);
                 if (inputFile === null) {
-                    selectedInputPath = "";
-                    if (savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
+                    inputToRecheck = selectedInputPath || savedInputFile;
+                    checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
                 } else {
                     var selectedPath = findMissingInputPath(command, source, inputFile);
                     if (selectedPath === "") return { inputFile: inputFile, saveOptions: true };
@@ -203,15 +205,21 @@ function createMindLsp() {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
             }
-            if (choice === 6) {
-                selectedInputPath = "";
-                checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
-                if (checkedPath === "") return { inputFile: savedInputFile, saveOptions: false };
+            if (choice === 6 || choice === 8) {
+                var saveSelection = choice === 8;
+                if (!saveSelection) selectedInputPath = "";
+                inputToRecheck = selectedInputPath || savedInputFile;
+                checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
+                if (checkedPath === "") {
+                    var inputToRun = saveSelection ? inputPathForSettings(source, selectedInputPath) : savedInputFile;
+                    return { inputFile: inputToRun, saveOptions: saveSelection };
+                }
                 if (checkedPath === null) {
-                    editor.message("保存済みの標準入力ファイルを確認できませんでした。");
+                    editor.message(saveSelection ? "復元した標準入力ファイルを確認できませんでした。" :
+                        "保存済みの標準入力ファイルを確認できませんでした。");
                 }
             }
-        } while (choice === 1 || choice === 4 || choice === 6);
+        } while (choice === 1 || choice === 4 || choice === 6 || choice === 8);
         if (choice === 5 && openInputFolder(source, missingPath)) {
             deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath });
         }
@@ -317,7 +325,11 @@ function createMindLsp() {
     function selectInputFile(source, previous) {
         var folder = source.slice(0, source.lastIndexOf("\\") + 1);
         var selected = browseInputFile(inputBrowseDefaults(folder, previous));
-        if (!selected) return null;
+        return selected ? inputPathForSettings(source, selected) : null;
+    }
+
+    function inputPathForSettings(source, selected) {
+        var folder = source.slice(0, source.lastIndexOf("\\") + 1);
         // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
         var prefix = selected.slice(0, folder.length);
         return prefix.toLowerCase() === folder.toLowerCase() ? selected.slice(folder.length) : selected;
