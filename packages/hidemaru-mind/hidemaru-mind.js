@@ -166,7 +166,7 @@ function createMindLsp() {
         ];
         var checkedPath;
         if (recheckOnReturn && savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
-        var choice;
+        var choice = 0;
         do {
             if (checkedPath) missingPath = checkedPath;
             labels[0] = "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&");
@@ -174,7 +174,9 @@ function createMindLsp() {
             if (checkedPath === "") labels[5] += "\t元の場所に戻っています";
             else if (checkedPath) labels[5] += "\tまだ見つかりません";
             // 秀丸は先頭項目を初期選択にする。表示順を変えても処理は元の項目番号で振り分ける。
-            var order = checkedPath === "" ? [6, 1, 2, 3, 4, 5, 7] : [1, 2, 3, 4, 5, 6, 7];
+            // ファイル選択をキャンセルして戻ったときは、Enter で選び直せるようにする。
+            var preferRecheck = checkedPath === "" && choice !== 1;
+            var order = preferRecheck ? [6, 1, 2, 3, 4, 5, 7] : [1, 2, 3, 4, 5, 6, 7];
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i] - 1]);
             choice = order[editor.menuarray(menuLabels) - 1] || 0;
