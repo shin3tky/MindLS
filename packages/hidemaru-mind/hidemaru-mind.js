@@ -384,14 +384,19 @@ function createMindLsp() {
 
     function acceptRunInputPath(source, inputFile) {
         var sourceFolder = source.slice(0, source.lastIndexOf("\\") + 1);
-        var path = resolveInputBrowsePath(sourceFolder, inputFile);
-        if (!path) return inputFile;
         var defaults;
-        try {
-            var files = hidemaru.createObject("Scripting.FileSystemObject");
-            defaults = existingFolderDefaults(files, path);
-        } catch (error) {
-            return inputFile;
+        if (/[\\/]$/.test(inputFile)) {
+            // 末尾の区切り文字でフォルダーを指定した場合は、存在する親までたどる。
+            defaults = inputBrowseDefaults(sourceFolder, inputFile, true);
+        } else {
+            var path = resolveInputBrowsePath(sourceFolder, inputFile);
+            if (!path) return inputFile;
+            try {
+                var files = hidemaru.createObject("Scripting.FileSystemObject");
+                defaults = existingFolderDefaults(files, path);
+            } catch (error) {
+                return inputFile;
+            }
         }
         if (!defaults) return inputFile;
         var selected = browseInputFile(defaults);
