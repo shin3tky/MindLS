@@ -195,55 +195,54 @@ function createMindLsp() {
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i]]);
             choice = order[editor.menuarray(menuLabels) - 1];
-            if (choice === "browse") {
-                var inputFile = selectInputFile(source, missingPath);
-                if (inputFile === null) {
-                    inputToRecheck = selectedInputPath || savedInputFile;
-                    checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
-                } else {
-                    var selectedPath = findMissingInputPath(command, source, inputFile);
-                    if (selectedPath === "") return { inputFile: inputFile, saveOptions: true };
-                    if (selectedPath) {
-                        selectedInputPath = selectedPath;
-                        checkedPath = selectedPath;
-                    } else editor.message("選択した標準入力ファイルを確認できませんでした。");
-                }
-                continue;
-            }
             if (choice === "copyPath") {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
                 continue;
             }
-            if (choice === "recheckSavedAndRun" || choice === "saveRestoredAndRun" || choice === "runRestoredOnce") {
-                var useSelection = choice !== "recheckSavedAndRun";
-                if (!useSelection) selectedInputPath = "";
-                inputToRecheck = useSelection ? selectedInputPath : savedInputFile;
-                checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
-                var saveSelection = choice === "saveRestoredAndRun";
-                var sourceSaveConfirmed = false;
-                if (checkedPath === "" && editor.updated()) {
-                    if (!confirmSourceSave()) return null;
-                    sourceSaveConfirmed = true;
-                    checkedPath = findMissingInputPath(command, source, inputToRecheck);
+            if (choice === "openFolder") {
+                if (openInputFolder(source, missingPath)) {
+                    deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath });
                 }
-                if (checkedPath === "") {
-                    var inputToRun = saveSelection ? inputPathForSettings(source, inputToRecheck) : inputToRecheck;
-                    return { inputFile: inputToRun, saveOptions: saveSelection, sourceSaveConfirmed: sourceSaveConfirmed };
-                }
-                if (checkedPath === null) {
-                    editor.message(useSelection ? "復元した標準入力ファイルを確認できませんでした。" :
-                        "保存済みの標準入力ファイルを確認できませんでした。");
-                }
-                continue;
-            }
-            if (choice === "openFolder" && openInputFolder(source, missingPath)) {
-                deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath });
+                return null;
             }
             if (choice === "runWithoutInput" || choice === "clearInputAndRun") {
                 return { inputFile: "", saveOptions: choice === "clearInputAndRun" };
             }
-            return null;
+            if (!choice || choice === "cancel") return null;
+
+            var isNewInput = choice === "browse";
+            var isSavedInput = choice === "recheckSavedAndRun";
+            if (isNewInput) {
+                inputToRecheck = selectInputFile(source, missingPath);
+                if (inputToRecheck === null) {
+                    inputToRecheck = selectedInputPath || savedInputFile;
+                    checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
+                    continue;
+                }
+            } else if (isSavedInput) {
+                selectedInputPath = "";
+                inputToRecheck = savedInputFile;
+            } else {
+                inputToRecheck = selectedInputPath;
+            }
+            checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
+            var sourceSaveConfirmed = false;
+            if (checkedPath === "" && editor.updated()) {
+                if (!confirmSourceSave()) return null;
+                sourceSaveConfirmed = true;
+                checkedPath = findMissingInputPath(command, source, inputToRecheck);
+            }
+            if (checkedPath === "") {
+                var saveRestored = choice === "saveRestoredAndRun";
+                var inputToRun = saveRestored ? inputPathForSettings(source, inputToRecheck) : inputToRecheck;
+                return { inputFile: inputToRun, saveOptions: isNewInput || saveRestored, sourceSaveConfirmed: sourceSaveConfirmed };
+            }
+            if (checkedPath && isNewInput) selectedInputPath = checkedPath;
+            if (checkedPath === null) {
+                var inputDescription = isNewInput ? "選択した" : isSavedInput ? "保存済みの" : "復元した";
+                editor.message(inputDescription + "標準入力ファイルを確認できませんでした。");
+            }
         }
     }
 
