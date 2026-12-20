@@ -87,9 +87,15 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
       const failure = runFile();
       expect(failure.error).toBeUndefined();
       expect(failure.status).toBe(1);
-      expect(failure.stderr).toContain(`${source}:2:`);
-      expect(failure.stderr).toContain('未定義');
-      expect(failure.stdout).toContain('[Mind 9] 終了コード 1');
+      expect(failure.stdout).toContain(`\n${source}(2): `);
+      expect(failure.stdout).toMatch(/未定義[^\r\n]*\r?\n\s*\[Mind 9\] 終了コード 1/);
+
+      const options = Buffer.from(JSON.stringify({ path: source, home: mind9Home, library: 'file', inputFile: '' })).toString('base64');
+      const taskFailure = spawnSync(process.execPath, [join(DIST, 'windows-run.js'), options], {
+        encoding: 'utf8', timeout: 10_000,
+      });
+      expect(taskFailure.status).toBe(1);
+      expect(taskFailure.stderr).toContain(`${source}:2: `);
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

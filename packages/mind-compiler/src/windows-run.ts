@@ -37,17 +37,22 @@ async function readInput(directory: string, inputFile: string): Promise<Buffer |
   }
 }
 
-async function run(options: RunOptions, args: string[], signal: AbortSignal, forwardInput: boolean): Promise<number> {
+async function run(options: RunOptions, args: string[], signal: AbortSignal, outputPane: boolean): Promise<number> {
   const directory = dirname(options.path);
-  const input = forwardInput ? await readInput(directory, options.inputFile) : Buffer.alloc(0);
+  const input = outputPane ? Buffer.alloc(0) : await readInput(directory, options.inputFile);
   // Windows の起動 API は UTF-16 を受け取る。Mind が読める文字にそろえてから渡す。
   const runtimeArgs = args.map((arg) => iconv.decode(encodeWindows(arg, 'mind.run.arguments'), WINDOWS_ENCODING));
   return await withWindowsBuild(options, options.home, async ({ result, executable, compilerBin, env }) => {
     if (result.output !== '') process.stdout.write(result.output);
     if (!result.ok) {
-      for (const diagnostic of result.diagnostics) {
-        const location = diagnostic.file ? `${diagnostic.file}:${diagnostic.line + 1}: ` : '';
-        console.error(location + diagnostic.message);
+      if (outputPane && result.output !== '' && !result.output.endsWith('\n')) process.stdout.write('\n');
+      for (const { file, line, message } of result.diagnostics) {
+        if (outputPane) {
+          // 秀丸は行頭の「ファイル名(行番号):」をタグジャンプに使う。
+          console.log(file ? `${file}(${line + 1}): ${message}` : message);
+        } else {
+          console.error(file ? `${file}:${line + 1}: ${message}` : message);
+        }
       }
       return 1;
     }
@@ -123,7 +128,7 @@ async function main(): Promise<void> {
   process.on('message', onMessage);
   process.once('disconnect', interrupt);
   try {
-    process.exitCode = await run(options, args, controller.signal, !outputPane);
+    process.exitCode = await run(options, args, controller.signal, outputPane);
   } catch (error) {
     if (!controller.signal.aborted) console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = controller.signal.aborted ? 130 : 1;
