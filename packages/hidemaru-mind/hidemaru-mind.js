@@ -341,7 +341,7 @@ function createMindLsp() {
         }
     }
 
-    function promptRunOptions(previous, source, returnToMenuOnPickerCancel) {
+    function promptRunOptions(previous, source, returnToMenuOnInputCancel) {
         var argumentsText = editor.input(
             'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
             previous.arguments.length ? JSON.stringify(previous.arguments) : ""
@@ -352,11 +352,11 @@ function createMindLsp() {
             editor.message('引数は ["引数1", "引数2"] のように文字列の配列で入力してください。NUL 文字は使えません。');
             return null;
         }
-        var inputFile = promptInputFile(previous.inputFile, source, returnToMenuOnPickerCancel);
+        var inputFile = promptInputFile(previous.inputFile, source, returnToMenuOnInputCancel);
         return inputFile === null ? null : { arguments: args, inputFile: inputFile };
     }
 
-    function promptInputFile(previous, source, returnToMenuOnPickerCancel) {
+    function promptInputFile(previous, source, returnToMenuOnInputCancel) {
         var browseLabel = "標準入力ファイルを選択(&F)";
         var labels = [
             browseLabel,
@@ -365,15 +365,18 @@ function createMindLsp() {
         while (true) {
             var choice = labels[editor.menuarray(labels) - 1];
             if (!choice) return null;
-            if (choice !== browseLabel) break;
-            var selected = selectInputFile(source, previous);
-            if (selected !== null || !returnToMenuOnPickerCancel) return selected;
+            var inputFile;
+            if (choice === browseLabel) {
+                inputFile = selectInputFile(source, previous);
+            } else {
+                inputFile = editor.input(
+                    "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
+                    previous
+                );
+                if (!editor.result()) inputFile = null;
+            }
+            if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
         }
-        var inputFile = editor.input(
-            "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
-            previous
-        );
-        return editor.result() ? inputFile : null;
     }
 
     function selectInputFile(source, previous) {
