@@ -62,6 +62,10 @@ function createMindLsp() {
             labels.push("名前の変更・置換(&R)");
             actions.push(rename);
         }
+        if (/\.src$/i.test(current.path)) {
+            labels.push("Mind 9 でビルドして実行(&B)");
+            actions.push(buildAndRun);
+        }
         labels.push("診断一覧(&I)", "Mind サーバーを停止(&S)");
         actions.push(showDiagnostics, function () {
             pausedPath = current.path;
@@ -69,6 +73,41 @@ function createMindLsp() {
         });
         var choice = editor.menuarray(labels);
         if (choice > 0) actions[choice - 1](current);
+    }
+
+    function buildAndRun(current) {
+        var directory = hidemaru.getVar("$mindls_dir");
+        var runner = directory + "\\windows-run.cjs";
+        if (!editor.existfile(runner)) runner = directory + "\\..\\mind-compiler\\dist\\windows-run.js";
+        if (!editor.existfile(runner)) {
+            editor.message("Mind 9 の実行ランナーが見つかりません。配布用 ZIP をすべて展開してください。");
+            return;
+        }
+        if (editor.updated()) {
+            if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
+            if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== current.path) return;
+            // マクロ内の保存では自動起動マクロが呼ばれない。
+            current.savePending = true;
+            sync(current);
+        }
+        var node = hidemaru.getVar("$mindls_node") || "node.exe";
+        var library = hidemaru.getVar("$mindls_compiler_library") || "file";
+        var home = hidemaru.getVar("$mindls_compiler_home");
+        if (/["\r\n]/.test(node)) {
+            editor.message("[server] node のパス設定を確認してください。");
+            return;
+        }
+        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + " --file " +
+            quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home);
+        // 非同期、入力なし、UTF-8 の標準出力と標準エラーをアウトプット枠に追記。% 展開は無効。
+        editor.runex(command, 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
+    }
+
+    function quoteWindowsArgument(value) {
+        // 引用符の前と引数末尾のバックスラッシュを Windows の引数解析に合わせてエスケープする。
+        return '"' + value.replace(/(\\*)("|$)/g, function (_, slashes, quote) {
+            return slashes + slashes + (quote ? '\\"' : '');
+        }) + '"';
     }
 
     function start(path, saved) {
