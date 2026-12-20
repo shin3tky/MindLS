@@ -156,14 +156,19 @@ function createMindLsp() {
 
     function promptInputFile(previous, source) {
         if (source) {
-            var choice = editor.menuarray([
+            var labels = [
                 "標準入力ファイルを選択(&F)",
                 "標準入力ファイルのパスを確認・入力(&P)"
-            ]);
+            ];
+            if (previous) labels.push("すべてのファイルから標準入力を選択(&A)");
+            var choice = editor.menuarray(labels);
             if (!choice) return null;
-            if (choice === 1) {
+            if (choice !== 2) {
                 var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-                var selected = editor.browsefile(inputBrowseFolder(folder, previous), "*.*");
+                var defaults = inputBrowseDefaults(folder, previous);
+                // browsefile の第2引数はファイル名の初期値と一覧のフィルターを兼ねる。
+                var fileName = choice === 1 ? defaults.fileName : "";
+                var selected = editor.browsefile(defaults.folder, fileName || "*.*");
                 if (!selected) return null;
                 // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
                 var prefix = selected.slice(0, folder.length);
@@ -177,26 +182,29 @@ function createMindLsp() {
         return editor.result() ? inputFile : null;
     }
 
-    function inputBrowseFolder(sourceFolder, inputFile) {
-        if (!inputFile) return sourceFolder;
+    function inputBrowseDefaults(sourceFolder, inputFile) {
+        var fallback = { folder: sourceFolder, fileName: "" };
+        if (!inputFile) return fallback;
         var path = inputFile.replace(/\//g, "\\");
         if (/^\\(?!\\)/.test(path)) {
             var volume = /^(?:[a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(sourceFolder);
-            if (!volume) return sourceFolder;
+            if (!volume) return fallback;
             path = volume[0] + path;
         } else if (!/^(?:[a-z]:\\|\\\\)/i.test(path)) {
             if (/^[a-z]:/i.test(path)) {
-                if (path.slice(0, 2).toLowerCase() !== sourceFolder.slice(0, 2).toLowerCase()) return sourceFolder;
+                if (path.slice(0, 2).toLowerCase() !== sourceFolder.slice(0, 2).toLowerCase()) return fallback;
                 path = path.slice(2);
             }
             path = sourceFolder + path;
         }
-        var folder = path.slice(0, path.lastIndexOf("\\") + 1);
-        if (folder.toLowerCase() === sourceFolder.toLowerCase()) return sourceFolder;
+        var nameStart = path.lastIndexOf("\\") + 1;
+        var folder = path.slice(0, nameStart);
+        var defaults = { folder: folder, fileName: path.slice(nameStart) };
+        if (folder.toLowerCase() === sourceFolder.toLowerCase()) return defaults;
         var attributes = editor.existfile(folder.replace(/([^:])\\$/, "$1"), 1);
-        if (attributes > 0 && (attributes & 0x10)) return folder;
+        if (attributes > 0 && (attributes & 0x10)) return defaults;
         // ドライブや共有のルートは、フォルダーの属性を取得できないことがある。
-        return editor.existfile(folder + "*") ? folder : sourceFolder;
+        return editor.existfile(folder + "*") ? defaults : fallback;
     }
 
     function loadRunOptions(source, required) {
