@@ -109,14 +109,14 @@ function createMindLsp() {
         var options = loadRunOptions(path, useSavedOptions);
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
-        var replacedInput = false;
+        var saveInputChange = false;
         if (useSavedOptions && options.inputFile) {
             var status = runWindowsRunner(command, "--check-input-file", [path, options.inputFile]);
             if (status === 2) {
-                var inputFile = promptMissingInput(path, options.inputFile);
-                if (inputFile === null) return;
-                options.inputFile = inputFile;
-                replacedInput = inputFile !== "";
+                var missingInput = promptMissingInput(path, options.inputFile);
+                if (!missingInput) return;
+                options.inputFile = missingInput.inputFile;
+                saveInputChange = missingInput.saveOptions;
             } else if (status !== 0) {
                 editor.message("保存済みの標準入力ファイルを確認できませんでした。");
                 return;
@@ -128,7 +128,7 @@ function createMindLsp() {
             // マクロ内の保存では自動起動マクロが呼ばれない。
             syncSaved(path);
         }
-        if (replacedInput && runWindowsRunner(command, "--save-options", [path], options) !== 0) return;
+        if (saveInputChange && runWindowsRunner(command, "--save-options", [path], options) !== 0) return;
         var library = hidemaru.getVar("$mindls_compiler_library") || "file";
         var home = hidemaru.getVar("$mindls_compiler_home");
         var mode = useSavedOptions ? "--file" : "--remember-file";
@@ -139,10 +139,14 @@ function createMindLsp() {
         var choice = editor.menuarray([
             "標準入力ファイルを選び直す(&F)",
             "今回だけ標準入力なしで実行(&N)",
+            "標準入力の指定を消去して実行(&D)",
             "実行をキャンセル(&C)"
         ]);
-        if (choice === 1) return selectInputFile(source, previous);
-        if (choice === 2) return "";
+        if (choice === 1) {
+            var inputFile = selectInputFile(source, previous);
+            return inputFile === null ? null : { inputFile: inputFile, saveOptions: true };
+        }
+        if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
         return null;
     }
 
