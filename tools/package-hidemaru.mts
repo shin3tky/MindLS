@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 
 import yazl from 'yazl';
 
-import { buildWorkspace, bundleLanguageServer, repoRoot } from './lib/language-server-bundle.mts';
+import { buildWorkspace, bundleLanguageServer, bundleWindowsRunner, repoRoot } from './lib/language-server-bundle.mts';
 
 const out = join(repoRoot, 'dist');
 const macro = join(repoRoot, 'packages', 'hidemaru-mind');
@@ -16,15 +16,16 @@ const staging = mkdtempSync(join(out, '.hidemaru-mind-'));
 try {
   // .cjs にして、展開先の package.json の type にかかわらず起動できるようにする。
   const server = await bundleLanguageServer(staging, 'mind-language-server.cjs');
+  const runner = await bundleWindowsRunner(staging, 'windows-run.cjs');
   const entries = new Map<string, string>();
   for (const name of ['hidemaru-mind.mac', 'hidemaru-mind.js', 'README.md']) {
     entries.set(name, join(macro, name));
   }
   entries.set('LICENSE', join(repoRoot, 'LICENSE'));
-  for (const name of server.files) entries.set(name, join(staging, name));
+  for (const name of [...server.files, ...runner.files]) entries.set(name, join(staging, name));
 
   const packageDirs = new Set<string>();
-  for (const input of Object.keys(server.metafile.inputs)) {
+  for (const input of [...Object.keys(server.metafile.inputs), ...Object.keys(runner.metafile.inputs)]) {
     const parts = input.split('/');
     const first = parts.lastIndexOf('node_modules') + 1;
     if (first === 0) continue;

@@ -15,7 +15,7 @@ import { join } from 'node:path';
 
 import { build } from 'esbuild';
 
-import { buildWorkspace, bundleLanguageServer, nodeBundleOptions, repoRoot } from './lib/language-server-bundle.mts';
+import { buildWorkspace, bundleLanguageServer, bundleWindowsRunner, nodeBundleOptions, repoRoot } from './lib/language-server-bundle.mts';
 
 const OUT = join(repoRoot, 'packages', 'vscode-mind', 'dist');
 const dev = process.argv.includes('--dev');
@@ -34,17 +34,13 @@ await build({
   external: ['vscode', '@mindls/compiler/windows-run'],
 });
 
-await build({
-  ...common,
-  entryPoints: [join(repoRoot, 'packages', 'mind-compiler', 'src', 'windows-run.ts')],
-  outfile: join(OUT, 'windows-run.js'),
-});
+const runner = await bundleWindowsRunner(OUT, 'windows-run.js', dev);
 
 rmSync(join(OUT, 'stdlib.json'), { force: true }); // 0.0.x の単一辞書の残り
 rmSync(join(OUT, 'stdlib'), { recursive: true, force: true });
 const server = await bundleLanguageServer(OUT, 'server.js', dev);
 
-for (const name of ['extension.js', 'windows-run.js', ...server.files]) {
+for (const name of ['extension.js', ...runner.files, ...server.files]) {
   const kb = (statSync(join(OUT, name)).size / 1024).toFixed(1);
   console.log(`  ${name.padEnd(24)} ${kb.padStart(8)} KB`);
 }

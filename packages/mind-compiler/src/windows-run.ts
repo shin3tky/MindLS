@@ -37,9 +37,9 @@ async function readInput(directory: string, inputFile: string): Promise<Buffer |
   }
 }
 
-async function run(options: RunOptions, args: string[], signal: AbortSignal): Promise<number> {
+async function run(options: RunOptions, args: string[], signal: AbortSignal, forwardInput: boolean): Promise<number> {
   const directory = dirname(options.path);
-  const input = await readInput(directory, options.inputFile);
+  const input = forwardInput ? await readInput(directory, options.inputFile) : Buffer.alloc(0);
   // Windows の起動 API は UTF-16 を受け取る。Mind が読める文字にそろえてから渡す。
   const runtimeArgs = args.map((arg) => iconv.decode(encodeWindows(arg, 'mind.run.arguments'), WINDOWS_ENCODING));
   return await withWindowsBuild(options, options.home, async ({ result, executable, compilerBin, env }) => {
@@ -60,7 +60,7 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal): Pr
     if (runtime === undefined) throw new Error('Mind 9 の実行に必要なランタイムを特定できませんでした。');
     const mcode = executable.slice(0, -4) + '.mco';
     const child = spawn(join(compilerBin, runtime + '.exe'), [mcode, ...runtimeArgs], {
-      cwd: directory, env, signal, stdio: 'pipe',
+      cwd: directory, env, signal, stdio: 'pipe', windowsHide: true,
     });
     const exit = new Promise<number>((resolveExit, reject) => {
       let error: Error | undefined;
@@ -102,11 +102,20 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal): Pr
 }
 
 async function main(): Promise<void> {
-  // 文字列の配列と設定をプロセスの引数として安全に受け取る。
-  const [optionsBase64 = '', argsBase64 = ''] = process.argv.slice(2);
-  const options = JSON.parse(Buffer.from(optionsBase64, 'base64').toString('utf8')) as RunOptions;
-  const args = Buffer.from(argsBase64, 'base64').toString('utf8').split('\0');
-  args.pop(); // NUL 区切りの末尾
+  const [mode = '', argument = '', library = 'file', home = ''] = process.argv.slice(2);
+  const outputPane = mode === '--file';
+  let options: RunOptions;
+  let args: string[];
+  if (outputPane) {
+    options = { path: argument, library, home, inputFile: '' };
+    args = [];
+    console.log(`[Mind 9] ビルドして実行 ${options.path}`);
+  } else {
+    // VS Code の実行タスクは、設定と NUL 区切りの実行引数を Base64 で渡す。
+    options = JSON.parse(Buffer.from(mode, 'base64').toString('utf8')) as RunOptions;
+    args = Buffer.from(argument, 'base64').toString('utf8').split('\0');
+    args.pop();
+  }
   const controller = new AbortController();
   const interrupt = () => { controller.abort(); };
   const onMessage = (message: unknown) => { if (message === 'interrupt') interrupt(); };
@@ -114,7 +123,7 @@ async function main(): Promise<void> {
   process.on('message', onMessage);
   process.once('disconnect', interrupt);
   try {
-    process.exitCode = await run(options, args, controller.signal);
+    process.exitCode = await run(options, args, controller.signal, !outputPane);
   } catch (error) {
     if (!controller.signal.aborted) console.error(error instanceof Error ? error.message : String(error));
     process.exitCode = controller.signal.aborted ? 130 : 1;
@@ -124,6 +133,7 @@ async function main(): Promise<void> {
     process.off('disconnect', interrupt);
     if (process.connected) process.disconnect?.();
   }
+  if (outputPane) console.log(`\n[Mind 9] 終了コード ${process.exitCode}`);
 }
 
 void main().catch((error: unknown) => {

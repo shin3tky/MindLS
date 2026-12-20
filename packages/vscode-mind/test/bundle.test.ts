@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,4 +68,30 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('最終世代まで到達しました。');
   }, 15_000);
+
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('アウトプット枠用の実行で日本語の出力と終了コードを得る', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
+    const source = join(directory, 'hello.src');
+    const runFile = () => spawnSync(process.execPath, [join(DIST, 'windows-run.js'), '--file', source, 'file', mind9Home!], {
+      encoding: 'utf8', timeout: 10_000,
+    });
+    try {
+      writeFileSync(source, 'メインとは\r\n　「こんにちは」を　一行表示すること。\r\n');
+      const success = runFile();
+      expect(success.error).toBeUndefined();
+      expect(success.status, success.stderr).toBe(0);
+      expect(success.stdout).toContain('こんにちは');
+      expect(success.stdout).toContain('[Mind 9] 終了コード 0');
+
+      writeFileSync(source, 'メインとは\r\n　存在しない処理を実行すること。\r\n');
+      const failure = runFile();
+      expect(failure.error).toBeUndefined();
+      expect(failure.status).toBe(1);
+      expect(failure.stderr).toContain(`${source}:2:`);
+      expect(failure.stderr).toContain('未定義');
+      expect(failure.stdout).toContain('[Mind 9] 終了コード 1');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 25_000);
 });

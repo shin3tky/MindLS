@@ -57,3 +57,13 @@ export async function bundleLanguageServer(outDir: string, filename: string, dev
     files: [filename, 'distributions.json', ...dictionaries.map((file) => `stdlib/${file}`)],
   };
 }
+
+export async function bundleWindowsRunner(outDir: string, filename: string, dev = false) {
+  const { metafile } = await build({
+    ...nodeBundleOptions(dev),
+    entryPoints: [join(repoRoot, 'packages', 'mind-compiler', 'src', 'windows-run.ts')],
+    outfile: join(outDir, filename),
+    metafile: true,
+  });
+  return { metafile, files: [filename] };
+}
