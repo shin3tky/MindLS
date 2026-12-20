@@ -154,7 +154,7 @@ function createMindLsp() {
         }
     }
 
-    function promptMissingInput(command, source, savedInputFile, missingPath, returnOnFocus) {
+    function promptMissingInput(command, source, savedInputFile, missingPath, recheckOnReturn) {
         var labels = [
             "",
             "今回だけ標準入力なしで実行(&N)",
@@ -165,7 +165,7 @@ function createMindLsp() {
             "実行をキャンセル(&C)"
         ];
         var checkedPath;
-        if (returnOnFocus && savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
+        if (recheckOnReturn && savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
         var choice;
         do {
             if (checkedPath) missingPath = checkedPath;
@@ -185,7 +185,6 @@ function createMindLsp() {
             if (choice === 4) {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
-                returnOnFocus = true;
             }
             if (choice === 6) {
                 checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
@@ -195,20 +194,19 @@ function createMindLsp() {
                 }
             }
         } while (choice === 1 || choice === 4 || choice === 6);
-        if ((choice === 5 && openInputFolder(source, missingPath)) || (choice === 0 && returnOnFocus)) {
-            deferMissingInputMenu(source, missingPath, choice === 5);
-            return null;
+        if (choice === 5 && openInputFolder(source, missingPath)) {
+            deferMissingInputMenu(source, missingPath);
         }
         if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
         return null;
     }
 
-    function deferMissingInputMenu(source, path, openedExplorer) {
+    function deferMissingInputMenu(source, path) {
         var directory = hidemaru.getVar("$mindls_dir");
         var picker = directory + "\\hidemaru-mind-file-picker.exe";
         if (!editor.existfile(picker)) return;
         var command = quoteWindowsArgument(picker) + " --wait-for-editor " +
-            String(hidemaru.getCurrentWindowHandle()) + (openedExplorer ? " explorer" : "");
+            String(hidemaru.getCurrentWindowHandle());
         var child = hidemaru.runProcess(command, directory, "stdio", "utf8");
         if (!child || !child.processID) return;
         var request = { source: source, path: path };

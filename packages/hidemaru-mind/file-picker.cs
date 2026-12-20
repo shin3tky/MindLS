@@ -16,7 +16,7 @@ internal static class FilePicker
         {
             if (!long.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out handle))
                 return 2;
-            return WaitForEditor(new IntPtr(handle), args.Length == 3 && args[2] == "explorer");
+            return WaitForEditor(new IntPtr(handle));
         }
         if (args.Length != 4 || !long.TryParse(args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out handle))
             return 2;
@@ -43,23 +43,15 @@ internal static class FilePicker
         }
     }
 
-    private static int WaitForEditor(IntPtr editor, bool openedExplorer)
+    private static int WaitForEditor(IntPtr editor)
     {
         const uint rootWindow = 2;
         var root = GetAncestor(editor, rootWindow);
         if (root == IntPtr.Zero)
             return 1;
 
-        if (openedExplorer)
-        {
-            // Give the shell time to activate the new or existing Explorer window.
-            Thread.Sleep(300);
-        }
-        else if (GetForegroundWindow() == root)
-        {
-            // The popup was dismissed while the editor still had focus.
-            return 1;
-        }
+        // Give the shell time to activate the new or existing Explorer window.
+        Thread.Sleep(300);
 
         while (IsWindow(editor))
         {
