@@ -163,7 +163,11 @@ function createMindLsp() {
             if (!choice) return null;
             if (choice === 1) {
                 var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-                return editor.browsefile(folder, "*.*") || null;
+                var selected = editor.browsefile(folder, "*.*");
+                if (!selected) return null;
+                // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
+                var prefix = selected.slice(0, folder.length);
+                return prefix.toLowerCase() === folder.toLowerCase() ? selected.slice(folder.length) : selected;
             }
         }
         var inputFile = editor.input(
