@@ -115,7 +115,7 @@ function createMindLsp() {
         var options = savedOptions;
         if (!useSavedOptions) {
             options = resumedInputMenu ? { arguments: resumedInputMenu.runArguments, inputFile: "" } :
-                promptRunOptions(savedOptions || { arguments: [], inputFile: "" });
+                promptRunOptions(savedOptions || { arguments: [], inputFile: "" }, path);
         }
         if (!options) return;
         var mode = useSavedOptions ? "--file" : "--remember-file";
@@ -357,16 +357,14 @@ function createMindLsp() {
     }
 
     function promptInputFile(previous, source) {
-        if (source) {
-            var browseLabel = "標準入力ファイルを選択(&F)";
-            var labels = [
-                browseLabel,
-                "標準入力ファイルのパスを確認・入力(&P)"
-            ];
-            var choice = labels[editor.menuarray(labels) - 1];
-            if (!choice) return null;
-            if (choice === browseLabel) return selectInputFile(source, previous);
-        }
+        var browseLabel = "標準入力ファイルを選択(&F)";
+        var labels = [
+            browseLabel,
+            "標準入力ファイルのパスを確認・入力(&P)"
+        ];
+        var choice = labels[editor.menuarray(labels) - 1];
+        if (!choice) return null;
+        if (choice === browseLabel) return selectInputFile(source, previous);
         var inputFile = editor.input(
             "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
             previous
