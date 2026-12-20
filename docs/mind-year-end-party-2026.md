@@ -188,13 +188,25 @@ style: |
 
 ---
 
+## Language Server と LSP
+
+* **Language Server（サーバー）**
+  * 補完、エラー強調、定義ジャンプ、リネームなどの機能を提供
+* **エディタ（クライアント）**
+  * サーバーの機能を利用して画面に描画・操作を反映
+* **LSP（Language Server Protocol）**
+  * 両者の間を **JSON-RPC** でつなぐ共通規格
+  * 通信経路：標準入出力（stdio）、TCP、UNIX ソケットなど
+
+---
+
 ## 「VS Code 拡張」と言ってきたけれど…
 
 じつは **VS Code 専用の機能を作っているわけではありません。**
 
 * **VS Code は単なる「クライアント（見た目・操作担当）」**
 * 裏側の「頭脳」をエディタから切り離しているため **いろんなエディタで使えます**
-  * VS Code / JetBrains IDEs / Eclipse / Xcode / Cursor / Neovim / Emacs / Zed など
+  * VS Code / JetBrains IDEs / Eclipse / Xcode / Neovim / Emacs / Zed / EmEditor / 秀丸エディタ / Cursor など
 
 ---
 
@@ -235,15 +247,16 @@ style: |
 
 ---
 
-## Language Server と LSP
+## MindLS の単体起動
 
-* **Language Server（サーバー）**
-  * 補完、エラー強調、定義ジャンプ、リネームなどの機能を提供
-* **エディタ（クライアント）**
-  * サーバーの機能を利用して画面に描画・操作を反映
-* **LSP（Language Server Protocol）**
-  * 両者の間を **JSON-RPC** でつなぐ共通規格
-  * 通信経路：標準入出力（stdio）、TCP、UNIX ソケットなど
+MindLS は標準入出力での単体起動をサポートしています。
+
+```bash
+node packages/mind-language-server/dist/cli.js --stdio
+```
+
+標準入出力で接続するクライアントプラグインを実装すると、
+いろんなエディタで利用できます。
 
 ---
 
@@ -251,18 +264,24 @@ style: |
 
 * 昔から **Visual Studio の IntelliSense** は頭一つ抜けていた
 * いろんな言語で同じ機構を使えるように、VS Code 開発時に
-  **Microsoft が Red Hat らとともに LSP を提唱**
+  **Microsoft が Red Hat、Codenvy らとともに LSP を提唱** (2016年6月)
 * 現在ではエディタ界の事実上の標準に
 
 ---
 
 ## エディタごとの LSP 対応アプローチ（3パターン）
 
+<style scoped>
+  th:first-child, td:first-child {
+    white-space: nowrap;
+  }
+</style>
+
 | パターン | 代表的なエディタ | 特徴 |
 | :--- | :--- | :--- |
 | **1. LSP 全面依存型** | VS Code, Cursor, Neovim, Zed など | 本体は言語知識を持たず、解析や補完をすべて外部サーバーに委譲。どの言語でも同じ操作感。 |
 | **2. 独自エンジン併用型** | IntelliJ, Eclipse, Visual Studio など | 主力言語（Java, C# 等）は自前エンジンで動かし、他言語・新フレームワーク対応に LSP を活用。 |
-| **3. 専用 LSP 内蔵型** | Xcode など | 特定エコシステム（Swift 等）向けに専用サーバーを内蔵。自由な差し替えは想定外。 |
+| **3. 専用 LSP 内蔵型** | Xcode など | 特定エコシステム（Swift, Objective C 等）向けに専用サーバーを内蔵。自由な差し替えは想定外。 |
 
 > **MindLS** は「1. LSP 全面依存型」のエディタであれば基本的にそのまま動きます。
 
