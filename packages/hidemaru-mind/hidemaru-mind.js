@@ -7,7 +7,19 @@ mindLsp.run();
 
 function createMindLsp() {
     var editor = hidemaruGlobal;
-    var layer = "hidemaru-mind-diagnostics";
+    var diagnosticLayer = "hidemaru-mind-diagnostics";
+    var highlightLayer = "hidemaru-mind-semantic";
+    // ライト、ダークの順。診断の波線とは別のレイヤーで文字色を設定する。
+    var tokenColors = {
+        "function": ["#184C94", "#7FB4F3"],
+        "variable": ["#7A3E15", "#F0B88A"],
+        "property": ["#7A3E15", "#F0B88A"],
+        "type": ["#086659", "#7DDAC5"],
+        "keyword": ["#7C3392", "#D6A5F1"],
+        "macro": ["#7C3392", "#D6A5F1"],
+        "operator": ["#595366", "#C1B9D0"]
+    };
+    var libraryColor = ["#086659", "#7DDAC5"];
     var session;
     var pausedPath = "";
     var dialog = "";
@@ -67,7 +79,8 @@ function createMindLsp() {
         }
         var current = {
             path: path, uri: uri, version: 0, updateCount: -1, nextId: 1, pending: {},
-            diagnostics: [], diagnosticVersion: 0, savePending: saved, stderr: ""
+            diagnostics: [], diagnosticVersion: 0, savePending: saved, stderr: "",
+            dark: editor.darkmode() & 1
         };
         session = current;
         current.timer = hidemaru.setTimeout(function () {
@@ -104,7 +117,13 @@ function createMindLsp() {
                         general: { positionEncodings: ["utf-16"] },
                         textDocument: {
                             synchronization: { didSave: true },
-                            publishDiagnostics: { versionSupport: true }
+                            publishDiagnostics: { versionSupport: true },
+                            semanticTokens: {
+                                requests: { full: true },
+                                tokenTypes: ["function", "variable", "property", "type", "keyword", "macro", "operator"],
+                                tokenModifiers: ["declaration", "definition", "readonly", "defaultLibrary", "static"],
+                                formats: ["relative"]
+                            }
                         }
                     },
                     initializationOptions: { compilerAllowed: false }
@@ -117,6 +136,11 @@ function createMindLsp() {
                     notify(current, "initialized", {});
                     current.ready = true;
                     current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
+                    var semantic = result.capabilities.semanticTokensProvider;
+                    if (semantic && semantic.full) {
+                        current.legend = semantic.legend;
+                        current.libraryBit = modifierBit(semantic.legend, "defaultLibrary");
+                    }
                     watch(current);
                 });
             } catch (error) {
@@ -154,6 +178,7 @@ function createMindLsp() {
                     contentChanges: [{ text: text }]
                 });
             }
+            requestHighlight(current);
         }
         if (current.savePending) {
             current.savePending = false;
@@ -172,7 +197,7 @@ function createMindLsp() {
     function clearDiagnostics(current) {
         current.diagnostics = [];
         current.diagnosticVersion = 0;
-        colormarker({ layer: layer, clear: 1 });
+        colormarker({ layer: diagnosticLayer, clear: 1 });
     }
 
     function publishDiagnostics(current, params) {
@@ -191,9 +216,56 @@ function createMindLsp() {
             });
         }
         colormarker({
-            layer: layer, unit: "wcs", kind: "erase", clear: 1,
+            layer: diagnosticLayer, unit: "wcs", kind: "erase", clear: 1,
             items: items
         });
+    }
+
+    function modifierBit(legend, name) {
+        for (var i = 0; i < legend.tokenModifiers.length; i++) {
+            if (legend.tokenModifiers[i] === name) return 1 << i;
+        }
+        return 0;
+    }
+
+    function requestHighlight(current) {
+        if (!current.legend || current.highlightPending) return;
+        current.highlightPending = true;
+        var version = current.version;
+        request(current, "textDocument/semanticTokens/full", {
+            textDocument: { uri: current.uri }
+        }, function (result, error) {
+            current.highlightPending = false;
+            if (!isCurrent(current)) return;
+            if (version !== current.version) {
+                requestHighlight(current);
+            } else if (!error && result) {
+                showHighlight(current, result.data);
+            }
+        });
+    }
+
+    function showHighlight(current, data) {
+        var items = [];
+        var line = 1;
+        var col = 0;
+        for (var i = 0; i + 4 < data.length; i += 5) {
+            // LSP は、改行をまたぐと桁だけを行頭基準に戻す。
+            if (data[i] !== 0) {
+                line += data[i];
+                col = 0;
+            }
+            col += data[i + 1];
+            var type = current.legend.tokenTypes[data[i + 3]];
+            var colors = (data[i + 4] & current.libraryBit) ? libraryColor : tokenColors[type];
+            if (colors) {
+                items.push({
+                    line1: line, col1: col, line2: line, col2: col + data[i + 2],
+                    text: colors[current.dark]
+                });
+            }
+        }
+        colormarker({ layer: highlightLayer, unit: "wcs", kind: "erase", clear: 1, items: items });
     }
 
     function showDiagnostics(current) {
@@ -298,6 +370,7 @@ function createMindLsp() {
         current.stopping = true;
         hidemaru.clearTimeout(current.timer);
         clearDiagnostics(current);
+        colormarker({ layer: highlightLayer, clear: 1 });
         if (current.version > 0) {
             notify(current, "textDocument/didClose", { textDocument: { uri: current.uri } });
         }
@@ -311,6 +384,7 @@ function createMindLsp() {
         hidemaru.clearTimeout(current.timer);
         hidemaru.clearTimeout(current.deadline);
         clearDiagnostics(current);
+        colormarker({ layer: highlightLayer, clear: 1 });
         if (terminate && current.child && current.child.status === 0) current.child.kill();
     }
 
