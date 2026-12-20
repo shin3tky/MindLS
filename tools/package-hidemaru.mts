@@ -1,0 +1,57 @@
+import { createWriteStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+
+import yazl from 'yazl';
+
+import { buildWorkspace, bundleLanguageServer, repoRoot } from './lib/language-server-bundle.mts';
+
+const out = join(repoRoot, 'dist');
+const macro = join(repoRoot, 'packages', 'hidemaru-mind');
+const filename = 'hidemaru-mind.zip';
+
+buildWorkspace();
+mkdirSync(out, { recursive: true });
+const staging = mkdtempSync(join(out, '.hidemaru-mind-'));
+try {
+  // .cjs にして、展開先の package.json の type にかかわらず起動できるようにする。
+  const server = await bundleLanguageServer(staging, 'mind-language-server.cjs');
+  const entries = new Map<string, string>();
+  for (const name of ['hidemaru-mind.mac', 'hidemaru-mind.js', 'README.md']) {
+    entries.set(name, join(macro, name));
+  }
+  entries.set('LICENSE', join(repoRoot, 'LICENSE'));
+  for (const name of server.files) entries.set(name, join(staging, name));
+
+  const packageDirs = new Set<string>();
+  for (const input of Object.keys(server.metafile.inputs)) {
+    const parts = input.split('/');
+    const first = parts.lastIndexOf('node_modules') + 1;
+    if (first === 0) continue;
+    const count = parts[first].startsWith('@') ? 2 : 1;
+    packageDirs.add(join(repoRoot, ...parts.slice(0, first + count)));
+  }
+  for (const directory of [...packageDirs].sort()) {
+    const { name, version } = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as {
+      name: string;
+      version: string;
+    };
+    for (const file of readdirSync(directory, { withFileTypes: true })) {
+      if (file.isFile() && /^(licen[cs]e|notice|thirdpartynotices|copying|copyright)([.-]|$)/i.test(file.name)) {
+        entries.set(`licenses/${name}-${version}/${file.name}`, join(directory, file.name));
+      }
+    }
+  }
+
+  const zip = new yazl.ZipFile();
+  zip.on('error', (error) => zip.outputStream.destroy(error));
+  for (const [name, path] of entries) zip.addFile(path, name);
+  const temporaryZip = join(staging, filename);
+  const written = pipeline(zip.outputStream, createWriteStream(temporaryZip));
+  zip.end();
+  await written;
+  renameSync(temporaryZip, join(out, filename));
+  console.log(`Created dist/${filename}`);
+} finally {
+  rmSync(staging, { recursive: true, force: true });
+}
