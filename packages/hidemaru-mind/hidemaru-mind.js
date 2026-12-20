@@ -64,8 +64,10 @@ function createMindLsp() {
             actions.push(rename);
         }
         if (/\.src$/i.test(current.path)) {
-            labels.push("Mind 9 でビルドして実行(&B)", "Mind 9 でビルドして実行（保存済み設定）(&E)");
-            actions.push(function () { buildAndRun(current.path, false); }, runSaved);
+            labels.push("Mind 9 でビルドして実行(&B)", "Mind 9 でビルドして実行（保存済み設定）(&E)",
+                "Mind 9 の実行設定を編集(&O)");
+            actions.push(function () { buildAndRun(current.path, false); }, runSaved,
+                function () { editRunOptions(current.path); });
         }
         labels.push("診断一覧(&I)", "Mind サーバーを停止(&S)");
         actions.push(showDiagnostics, function () {
@@ -85,21 +87,25 @@ function createMindLsp() {
         buildAndRun(path, true);
     }
 
-    function buildAndRun(path, useSavedOptions) {
+    function getWindowsRunnerCommand() {
         var directory = hidemaru.getVar("$mindls_dir");
         var runner = directory + "\\windows-run.cjs";
         if (!editor.existfile(runner)) runner = directory + "\\..\\mind-compiler\\dist\\windows-run.js";
         if (!editor.existfile(runner)) {
             editor.message("Mind 9 の実行ランナーが見つかりません。配布用 ZIP をすべて展開してください。");
-            return;
+            return "";
         }
         var node = hidemaru.getVar("$mindls_node") || "node.exe";
-        var library = hidemaru.getVar("$mindls_compiler_library") || "file";
-        var home = hidemaru.getVar("$mindls_compiler_home");
         if (/["\r\n]/.test(node)) {
             editor.message("[server] node のパス設定を確認してください。");
-            return;
+            return "";
         }
+        return quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner);
+    }
+
+    function buildAndRun(path, useSavedOptions) {
+        var command = getWindowsRunnerCommand();
+        if (!command) return;
         var options = loadRunOptions(path, useSavedOptions);
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
@@ -109,13 +115,28 @@ function createMindLsp() {
             // マクロ内の保存では自動起動マクロが呼ばれない。
             syncSaved(path);
         }
-        var mode = useSavedOptions ? " --file " : " --remember-file ";
-        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + mode +
-            quoteWindowsArgument(path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
-            " " + quoteWindowsArgument(options.inputFile);
-        for (var i = 0; i < options.arguments.length; i++) command += " " + quoteWindowsArgument(options.arguments[i]);
-        // 入力ファイルはランナーが読み、UTF-8 の出力はアウトプット枠に追記。% 展開は無効。
-        editor.runex(command, 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
+        var library = hidemaru.getVar("$mindls_compiler_library") || "file";
+        var home = hidemaru.getVar("$mindls_compiler_home");
+        var mode = useSavedOptions ? "--file" : "--remember-file";
+        runWindowsRunner(command, mode, [path, library, home], options);
+    }
+
+    function editRunOptions(path) {
+        var command = getWindowsRunnerCommand();
+        if (!command) return;
+        var previous = loadRunOptions(path, false) || { arguments: [], inputFile: "" };
+        var options = promptRunOptions(previous);
+        if (options) runWindowsRunner(command, "--save-options", [path], options);
+    }
+
+    function runWindowsRunner(command, mode, parameters, options) {
+        var args = parameters.concat([options.inputFile], options.arguments);
+        command += " " + mode;
+        for (var i = 0; i < args.length; i++) command += " " + quoteWindowsArgument(args[i]);
+        // 設定の編集では書き込みの完了を待つ。UTF-8 の出力はアウトプット枠に追記し、% 展開は無効にする。
+        var saveOnly = mode === "--save-options";
+        editor.runex(command, saveOnly ? 1 : 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
+        if (saveOnly && !editor.result()) editor.message("実行設定を保存するランナーを起動できませんでした。");
     }
 
     function promptRunOptions(previous) {
@@ -140,7 +161,7 @@ function createMindLsp() {
     function loadRunOptions(source, required) {
         var file = source + ".hidemaru-mind.json";
         if (!editor.existfile(file)) {
-            if (required) editor.message("保存済みの実行設定がありません。「Mind 9 でビルドして実行」で指定してください。");
+            if (required) editor.message("保存済みの実行設定がありません。「Mind 9 の実行設定を編集」で指定してください。");
             return null;
         }
         var options = parseJson(hidemaru.loadTextFile(file));
