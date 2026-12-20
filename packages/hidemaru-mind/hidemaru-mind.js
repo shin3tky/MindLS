@@ -178,6 +178,10 @@ function createMindLsp() {
             var menuLabels = [];
             for (var i = 0; i < order.length; i++) menuLabels.push(labels[order[i] - 1]);
             choice = order[editor.menuarray(menuLabels) - 1] || 0;
+            if (choice === 1) {
+                var inputFile = selectInputFile(source, missingPath);
+                if (inputFile !== null) return { inputFile: inputFile, saveOptions: true };
+            }
             if (choice === 4) {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
@@ -190,14 +194,10 @@ function createMindLsp() {
                     editor.message("保存済みの標準入力ファイルを確認できませんでした。");
                 }
             }
-        } while (choice === 4 || choice === 6);
+        } while (choice === 1 || choice === 4 || choice === 6);
         if ((choice === 5 && openInputFolder(source, missingPath)) || (choice === 0 && returnOnFocus)) {
             deferMissingInputMenu(source, missingPath, choice === 5);
             return null;
-        }
-        if (choice === 1) {
-            var inputFile = selectInputFile(source, missingPath);
-            return inputFile === null ? null : { inputFile: inputFile, saveOptions: true };
         }
         if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
         return null;
