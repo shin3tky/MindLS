@@ -115,6 +115,7 @@ function createMindLsp() {
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
         var saveInputChange = false;
+        var sourceSaveConfirmed = false;
         if (useSavedOptions && (resumedInputMenu || options.inputFile)) {
             var missingPath = resumedInputMenu ? resumedInputMenu.path : findMissingInputPath(command, path, options.inputFile);
             if (missingPath === null) {
@@ -126,10 +127,11 @@ function createMindLsp() {
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
                 saveInputChange = missingInput.saveOptions;
+                sourceSaveConfirmed = missingInput.sourceSaveConfirmed;
             }
         }
         if (editor.updated()) {
-            if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
+            if (!sourceSaveConfirmed && !confirmSourceSave()) return;
             if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== path) return;
             // マクロ内の保存では自動起動マクロが呼ばれない。
             syncSaved(path);
@@ -139,6 +141,10 @@ function createMindLsp() {
         var home = hidemaru.getVar("$mindls_compiler_home");
         var mode = useSavedOptions ? "--file" : "--remember-file";
         runWindowsRunner(command, mode, [path, library, home], options);
+    }
+
+    function confirmSourceSave() {
+        return editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？");
     }
 
     function findMissingInputPath(command, source, inputFile) {
@@ -214,10 +220,16 @@ function createMindLsp() {
                 if (!useSelection) selectedInputPath = "";
                 inputToRecheck = useSelection ? selectedInputPath : savedInputFile;
                 checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
+                var saveSelection = choice === "saveRestoredAndRun";
+                var sourceSaveConfirmed = false;
+                if (checkedPath === "" && saveSelection && editor.updated()) {
+                    if (!confirmSourceSave()) return null;
+                    sourceSaveConfirmed = true;
+                    checkedPath = findMissingInputPath(command, source, inputToRecheck);
+                }
                 if (checkedPath === "") {
-                    var saveSelection = choice === "saveRestoredAndRun";
                     var inputToRun = saveSelection ? inputPathForSettings(source, inputToRecheck) : inputToRecheck;
-                    return { inputFile: inputToRun, saveOptions: saveSelection };
+                    return { inputFile: inputToRun, saveOptions: saveSelection, sourceSaveConfirmed: sourceSaveConfirmed };
                 }
                 if (checkedPath === null) {
                     editor.message(useSelection ? "復元した標準入力ファイルを確認できませんでした。" :
