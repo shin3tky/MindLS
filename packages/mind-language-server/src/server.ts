@@ -143,6 +143,7 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   let workspaceRoot: string | null = null;
   let compiler: MindCompiler | undefined;
   let compilerAllowed = true;
+  let dynamicConfiguration = false;
   const lastCheck = new WeakMap<TextDocument, object>();
   let workspace: WorkspaceIndex | null = null;
   /** `mind.distribution` の値そのもの */
@@ -179,6 +180,7 @@ export function startServer(connection: Connection = createConnection(ProposedFe
     applyDistribution(options?.distribution);
     compilerSettings = readCompilerSettings(options?.compiler, options?.library);
     compilerAllowed = options?.compilerAllowed !== false;
+    dynamicConfiguration = params.capabilities.workspace?.didChangeConfiguration?.dynamicRegistration === true;
     workspaceRoot = rootOf(params);
     workspace = workspaceRoot === null ? null : new WorkspaceIndex(workspaceRoot, wordNormalization);
     return {
@@ -206,7 +208,11 @@ export function startServer(connection: Connection = createConnection(ProposedFe
   });
 
   connection.onInitialized(() => {
-    void connection.client.register(DidChangeConfigurationNotification.type, { section: 'mind' });
+    if (dynamicConfiguration) {
+      void connection.client.register(DidChangeConfigurationNotification.type, { section: 'mind' }).catch(() => {
+        // 登録を拒否されても初期設定のまま動作する。登録エラーは LSP ライブラリが記録する。
+      });
+    }
   });
   connection.onNotification('mind/workspaceTrusted', () => { compilerAllowed = true; });
 
