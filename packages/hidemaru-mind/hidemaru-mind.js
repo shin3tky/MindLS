@@ -373,8 +373,8 @@ function createMindLsp() {
                 inputFile = pathInput.accepted ? draftPath : null;
             }
             if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
-            // 秀丸では先頭の項目が初期選択になる。
-            labels = choice === pathLabel ? [pathLabel, browseLabel] : [browseLabel, pathLabel];
+            // 秀丸では先頭が初期選択。ファイル選択のキャンセル後もパス入力の順序を保持する。
+            if (choice === pathLabel) labels = [pathLabel, browseLabel];
         }
     }
 
