@@ -24,7 +24,6 @@ function createMindLsp() {
     var session;
     var pausedPath = "";
     var dialog = "";
-    var lastRun;
 
     function run() {
         var event = editor.event();
@@ -91,10 +90,10 @@ function createMindLsp() {
             editor.message("[server] node のパス設定を確認してください。");
             return;
         }
-        var previous = lastRun && lastRun.path === current.path ? lastRun : { argumentsText: "", inputFile: "" };
+        var previous = loadRunOptions(current.path) || { arguments: [], inputFile: "" };
         var argumentsText = editor.input(
             'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
-            previous.argumentsText
+            previous.arguments.length ? JSON.stringify(previous.arguments) : ""
         );
         if (!editor.result()) return;
         var args = parseRunArguments(argumentsText);
@@ -114,8 +113,7 @@ function createMindLsp() {
             current.savePending = true;
             sync(current);
         }
-        lastRun = { path: current.path, argumentsText: argumentsText, inputFile: inputFile };
-        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + " --file " +
+        var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + " --remember-file " +
             quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
             " " + quoteWindowsArgument(inputFile);
         for (var i = 0; i < args.length; i++) command += " " + quoteWindowsArgument(args[i]);
@@ -123,19 +121,36 @@ function createMindLsp() {
         editor.runex(command, 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
     }
 
-    function parseRunArguments(value) {
-        if (/^\s*$/.test(value)) return [];
-        var args;
+    function loadRunOptions(source) {
+        var file = source + ".hidemaru-mind.json";
+        if (!editor.existfile(file)) return null;
+        var options = parseJson(hidemaru.loadTextFile(file));
+        if (options && validRunArguments(options.arguments) && typeof options.inputFile === "string" &&
+                !/[\0\r\n]/.test(options.inputFile)) return options;
+        editor.message("実行設定を読み込めませんでした。入力欄で指定し直してください。\r\n" + file);
+        return null;
+    }
+
+    function parseJson(value) {
         try {
-            args = JSON.parse(value);
+            return JSON.parse(value);
         } catch (error) {
             return null;
         }
-        if (Object.prototype.toString.call(args) !== "[object Array]") return null;
+    }
+
+    function parseRunArguments(value) {
+        if (/^\s*$/.test(value)) return [];
+        var args = parseJson(value);
+        return validRunArguments(args) ? args : null;
+    }
+
+    function validRunArguments(args) {
+        if (Object.prototype.toString.call(args) !== "[object Array]") return false;
         for (var i = 0; i < args.length; i++) {
-            if (typeof args[i] !== "string" || args[i].indexOf("\0") !== -1) return null;
+            if (typeof args[i] !== "string" || args[i].indexOf("\0") !== -1) return false;
         }
-        return args;
+        return true;
     }
 
     function quoteWindowsArgument(value) {
