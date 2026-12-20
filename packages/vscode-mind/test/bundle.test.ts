@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,11 +101,16 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
     }
   }, 25_000);
 
-  it.skipIf(process.platform !== 'win32' || !mind9Home)('アウトプット枠用の実行で引数と指定ファイルの標準入力を渡す', () => {
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('秀丸向けの実行で引数と標準入力ファイルを渡して保存する', () => {
     const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
     const sourceDirectory = join(directory, 'source');
     const source = join(sourceDirectory, 'echoargs.src');
     const input = join(directory, '入力 データ.txt');
+    const args = ['日本語 引数 & %f', '引用"符', '', '末尾\\'];
+    const runFile = (inputFile: string, runtimeArgs: string[]) => spawnSync(process.execPath, [
+      join(DIST, 'windows-run.js'), '--remember-file', source, 'file', mind9Home!, inputFile, ...runtimeArgs,
+    ], { encoding: 'utf8', timeout: 10_000 });
+    const settings = () => JSON.parse(readFileSync(source + '.hidemaru-mind.json', 'utf8').replace(/^\ufeff/, ''));
     try {
       mkdirSync(sourceDirectory);
       writeFileSync(source, [
@@ -120,16 +125,19 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
         '',
       ].join('\r\n'));
       writeFileSync(input, '標準入力の日本語\r\n');
-      const result = spawnSync(process.execPath, [
-        join(DIST, 'windows-run.js'), '--file', source, 'file', mind9Home!, input, '日本語 引数 & %f', '引用"符', '', '末尾\\',
-      ], { encoding: 'utf8', timeout: 10_000 });
+      const result = runFile(input, args);
       expect(result.error).toBeUndefined();
       expect(result.status, result.stderr).toBe(0);
       expect(result.stdout.replaceAll('\r\n', '\n')).toContain([
         '引数 = [日本語 引数 & %f]', '引数 = [引用"符]', '引数 = []', '引数 = [末尾\\]', '入力 = [標準入力の日本語]',
       ].join('\n'));
+      expect(settings()).toEqual({ arguments: args, inputFile: input });
+
+      const cleared = runFile('', []);
+      expect(cleared.status, cleared.stderr).toBe(0);
+      expect(settings()).toEqual({ arguments: [], inputFile: '' });
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
-  }, 15_000);
+  }, 25_000);
 });

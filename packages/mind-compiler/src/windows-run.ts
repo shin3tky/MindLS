@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { open, realpath } from 'node:fs/promises';
+import { mkdtemp, open, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -16,6 +16,21 @@ interface RunOptions extends CompileInput {
 }
 
 const execFileAsync = promisify(execFile);
+
+async function rememberRunOptions(options: RunOptions, args: string[]): Promise<void> {
+  const source = resolve(options.path);
+  const settings = source + '.hidemaru-mind.json';
+  const temporaryDirectory = await mkdtemp(join(dirname(source), '.hidemaru-mind-'));
+  try {
+    const temporary = join(temporaryDirectory, 'run.json');
+    // BOM で秀丸の文字コード判定を固定し、書き込みが完了してから設定を置き換える。
+    const body = JSON.stringify({ arguments: args, inputFile: options.inputFile }, null, 2);
+    await writeFile(temporary, `\ufeff${body}\n`, 'utf8');
+    await rename(temporary, settings);
+  } finally {
+    await rm(temporaryDirectory, { recursive: true, force: true });
+  }
+}
 
 async function readInput(directory: string, inputFile: string, outputPane: boolean): Promise<Buffer | undefined> {
   if (inputFile === '') return outputPane ? Buffer.alloc(0) : undefined;
@@ -115,7 +130,8 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal, out
 
 async function main(): Promise<void> {
   const [mode = '', argument = '', library = 'file', home = '', inputFile = '', ...fileArgs] = process.argv.slice(2);
-  const outputPane = mode === '--file';
+  const remember = mode === '--remember-file';
+  const outputPane = remember || mode === '--file';
   let options: RunOptions;
   let args: string[];
   if (outputPane) {
@@ -135,6 +151,13 @@ async function main(): Promise<void> {
   process.on('message', onMessage);
   process.once('disconnect', interrupt);
   try {
+    if (remember) {
+      try {
+        await rememberRunOptions(options, args);
+      } catch (error) {
+        console.log('[Mind 9] 実行設定を保存できませんでした。', error instanceof Error ? error.message : String(error));
+      }
+    }
     process.exitCode = await run(options, args, controller.signal, outputPane);
   } catch (error) {
     if (!controller.signal.aborted) console.error(error instanceof Error ? error.message : String(error));
