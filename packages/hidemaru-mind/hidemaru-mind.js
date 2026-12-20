@@ -9,34 +9,52 @@ function createMindLsp() {
     var editor = hidemaruGlobal;
     var layer = "hidemaru-mind-diagnostics";
     var session;
+    var pausedPath = "";
     var dialog = "";
 
     function run() {
+        var event = editor.event();
+        var saved = event === 3 && editor.geteventparam(0) === 1;
+        if (event !== 0 && event !== 1 && !saved) return;
         var path = hidemaru.getFileFullPath();
         if (!path || !/\.(src|mnd)$/i.test(path)) {
-            editor.message("保存済みの Mind ファイル (.src / .mnd) を開いてください。");
+            if (event === 0) editor.message("保存済みの Mind ファイル (.src / .mnd) を開いてください。");
             return;
         }
+        if (!saved) pausedPath = "";
+        if (saved && path === pausedPath) return;
         if (session && session.path !== path) {
             dispose(session, true);
         }
         if (!session) {
-            start(path);
-        } else if (session.ready && !session.stopping) {
-            var choice = editor.menuarray(["定義へジャンプ(&D)", "診断一覧(&I)", "Mind サーバーを停止(&S)"]);
-            if (choice === 1) {
-                definition(session);
-            } else if (choice === 2) {
-                showDiagnostics(session);
-            } else if (choice === 3) {
-                stop(session);
+            start(path, saved);
+        } else if (saved) {
+            if (!session.stopping) {
+                session.savePending = true;
+                if (session.ready) sync(session);
             }
-        } else {
-            editor.message(session.stopping ? "Mind サーバーを停止しています。" : "Mind サーバーを起動しています。");
+        } else if (event === 0) {
+            showMenu(session);
         }
     }
 
-    function start(path) {
+    function showMenu(current) {
+        if (!current.ready || current.stopping) {
+            editor.message(current.stopping ? "Mind サーバーを停止しています。" : "Mind サーバーを起動しています。");
+            return;
+        }
+        var choice = editor.menuarray(["定義へジャンプ(&D)", "診断一覧(&I)", "Mind サーバーを停止(&S)"]);
+        if (choice === 1) {
+            definition(current);
+        } else if (choice === 2) {
+            showDiagnostics(current);
+        } else if (choice === 3) {
+            pausedPath = current.path;
+            stop(current);
+        }
+    }
+
+    function start(path, saved) {
         var directory = hidemaru.getVar("$mindls_dir");
         var node = hidemaru.getVar("$mindls_node") || "node.exe";
         var script = hidemaru.getVar("$mindls_script") || directory + "\\..\\mind-language-server\\dist\\cli.js";
@@ -49,7 +67,7 @@ function createMindLsp() {
         }
         var current = {
             path: path, uri: uri, version: 0, updateCount: -1, nextId: 1, pending: {},
-            diagnostics: [], diagnosticVersion: 0, stderr: ""
+            diagnostics: [], diagnosticVersion: 0, savePending: saved, stderr: ""
         };
         session = current;
         current.timer = hidemaru.setTimeout(function () {
@@ -84,7 +102,10 @@ function createMindLsp() {
                     rootUri: rootUri,
                     capabilities: {
                         general: { positionEncodings: ["utf-16"] },
-                        textDocument: { publishDiagnostics: { versionSupport: true } }
+                        textDocument: {
+                            synchronization: { didSave: true },
+                            publishDiagnostics: { versionSupport: true }
+                        }
                     },
                     initializationOptions: { compilerAllowed: false }
                 }, function (result, error) {
@@ -95,6 +116,7 @@ function createMindLsp() {
                     hidemaru.clearTimeout(current.deadline);
                     notify(current, "initialized", {});
                     current.ready = true;
+                    current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
                     watch(current);
                 });
             } catch (error) {
@@ -115,22 +137,29 @@ function createMindLsp() {
 
     function sync(current) {
         var count = hidemaru.getUpdateCount();
-        if (count === current.updateCount) return true;
-        var text = hidemaru.getTotalText();
-        if (typeof text !== "string") return false;
-        current.updateCount = count;
-        current.version++;
-        clearDiagnostics(current);
-        if (current.version === 1) {
-            notify(current, "textDocument/didOpen", {
-                textDocument: { uri: current.uri, version: current.version, languageId: "mind", text: text }
-            });
-        } else {
-            // MindLS の TextDocuments は増分同期でも範囲なしの全文変更を受け取れる。
-            notify(current, "textDocument/didChange", {
-                textDocument: { uri: current.uri, version: current.version },
-                contentChanges: [{ text: text }]
-            });
+        if (count !== current.updateCount) {
+            var text = hidemaru.getTotalText();
+            if (typeof text !== "string") return false;
+            current.updateCount = count;
+            current.version++;
+            clearDiagnostics(current);
+            if (current.version === 1) {
+                notify(current, "textDocument/didOpen", {
+                    textDocument: { uri: current.uri, version: current.version, languageId: "mind", text: text }
+                });
+            } else {
+                // MindLS の TextDocuments は増分同期でも範囲なしの全文変更を受け取れる。
+                notify(current, "textDocument/didChange", {
+                    textDocument: { uri: current.uri, version: current.version },
+                    contentChanges: [{ text: text }]
+                });
+            }
+        }
+        if (current.savePending) {
+            current.savePending = false;
+            if (current.sendsSave) {
+                notify(current, "textDocument/didSave", { textDocument: { uri: current.uri } });
+            }
         }
         return true;
     }
