@@ -183,6 +183,7 @@ function createMindLsp() {
             if (choice === 1) {
                 var inputFile = selectInputFile(source, missingPath);
                 if (inputFile !== null) return { inputFile: inputFile, saveOptions: true };
+                if (savedInputFile) checkedPath = findMissingInputPath(command, source, savedInputFile);
             }
             if (choice === 4) {
                 editor.setclipboard(missingPath);
