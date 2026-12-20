@@ -55,7 +55,7 @@ library=file
 ### 実行設定を編集する
 
 1. メニューの **Mind 9 の実行設定を編集**（O）を選びます。編集中の `.src` に保存された引数が表示されるので、必要に応じて変更し、**［OK］** を押します。引数を消すには空欄にします。
-2. **標準入力ファイルを選択**（F）を選ぶと、保存済みの入力ファイルがあるフォルダーからダイアログが開き、ファイル名欄に保存済みの名前が入ります。そのまま **［開く］** を押すと同じファイルを選べます。別のファイルを一覧から探すには **すべてのファイルから標準入力を選択**（A）を使います。相対パスは `.src` のフォルダーを基準に解決します。指定が空欄の場合や保存済みのフォルダーが見つからない場合は、`.src` のフォルダーの全ファイルが表示されます。
+2. **標準入力ファイルを選択**（F）を選ぶと、保存済みの入力ファイルがあるフォルダーからダイアログが開き、ファイル名欄に保存済みの名前が入ります。そのまま **［開く］** を押して同じファイルを確定することも、同じダイアログの一覧から別のファイルを選ぶこともできます。相対パスは `.src` のフォルダーを基準に解決します。指定が空欄の場合や保存済みのフォルダーが見つからない場合は、`.src` のフォルダーが開きます。
 3. アウトプット枠に設定の保存結果が表示されます。途中でキャンセルすると保存済みの設定が残ります。設定の編集ではソースの保存やビルド・実行は行いません。
 
 標準入力には UTF-8 のテキストファイルを選んでください。`.src` と同じフォルダーまたはその配下にあるファイルは相対パス、それ以外は絶対パスで保存されます。保存済みのパスを確認したり、直接入力・消去したりするには **標準入力ファイルのパスを確認・入力**（P）を選びます。標準入力の指定を消すには空欄にします。
@@ -81,15 +81,15 @@ root=D:\MindProjects\example
 
 ## ソースから ZIP を作る
 
-MindLS をチェックアウトし、リポジトリのルートで実行します。
+MindLS をチェックアウトし、リポジトリのルートで実行します。ファイル選択ツールのビルドには、Windows では .NET Framework 4.x の C# コンパイラ、その他の環境では Windows Forms を含む Mono の `mcs` を使います。
 
 ```sh
 npm ci
 npm run package:hidemaru
 ```
 
-`dist/hidemaru-mind.zip` が生成されます。マクロと、VS Code 拡張と共通の処理で生成した Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、辞書、ライセンスを同梱します。
+`dist/hidemaru-mind.zip` が生成されます。マクロ、VS Code 拡張と共通の処理で生成した Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、ファイル選択ツール `hidemaru-mind-file-picker.exe`、辞書、ライセンスを同梱します。ファイル選択ツールの実行には .NET Framework 4.x が必要です。
 
-チェックアウト内で直接試す場合は `npm run build` を実行し、`packages/hidemaru-mind/hidemaru-mind.mac` を選びます。その場所に `mind-language-server.cjs` がない場合は、既定でリポジトリ内の `packages/mind-language-server/dist/cli.js` を起動します。
+チェックアウト内で直接試す場合は `npm run build` を実行し、`packages/hidemaru-mind/hidemaru-mind.mac` を選びます。その場所に `mind-language-server.cjs` がない場合は、既定でリポジトリ内の `packages/mind-language-server/dist/cli.js` を起動します。ファイル名の初期表示も試すには、ZIP から `hidemaru-mind-file-picker.exe` を取り出し、マクロと同じフォルダーに置きます。
 
 秀丸の stdio API とカラーマーカーの使用方法は、[サイトー企画の LSP 用マクロサンプル](https://hide.maruo.co.jp/lib/macro/lspclientsample002.html)を参照しています。
