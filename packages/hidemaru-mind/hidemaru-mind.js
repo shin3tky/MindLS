@@ -122,7 +122,7 @@ function createMindLsp() {
                 return;
             }
             if (missingPath) {
-                var missingInput = promptMissingInput(path, missingPath, !!resumedMissingPath);
+                var missingInput = promptMissingInput(command, path, options.inputFile, missingPath, !!resumedMissingPath);
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
                 saveInputChange = missingInput.saveOptions;
@@ -154,24 +154,35 @@ function createMindLsp() {
         }
     }
 
-    function promptMissingInput(source, missingPath, returnOnFocus) {
+    function promptMissingInput(command, source, savedInputFile, missingPath, returnOnFocus) {
         var labels = [
-            "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&"),
+            "",
             "今回だけ標準入力なしで実行(&N)",
             "標準入力の指定を消去して実行(&D)",
             "見つからなかったファイルのパスをコピー(&P)",
             "エクスプローラーでフォルダーを開く(&E)",
+            "保存済みのファイルを再確認して実行(&R)",
             "実行をキャンセル(&C)"
         ];
         var choice;
         do {
+            labels[0] = "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&");
             choice = editor.menuarray(labels);
             if (choice === 4) {
                 editor.setclipboard(missingPath);
                 if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
                 returnOnFocus = true;
             }
-        } while (choice === 4);
+            if (choice === 6) {
+                var checkedPath = savedInputFile ? findMissingInputPath(command, source, savedInputFile) : null;
+                if (checkedPath === "") return { inputFile: savedInputFile, saveOptions: false };
+                if (checkedPath === null) {
+                    editor.message("保存済みの標準入力ファイルを確認できませんでした。");
+                } else {
+                    missingPath = checkedPath;
+                }
+            }
+        } while (choice === 4 || choice === 6);
         if ((choice === 5 && openInputFolder(source, missingPath)) || (choice === 0 && returnOnFocus)) {
             deferMissingInputMenu(source, missingPath, choice === 5);
             return null;
