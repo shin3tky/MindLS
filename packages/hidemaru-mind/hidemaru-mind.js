@@ -24,6 +24,7 @@ function createMindLsp() {
     var session;
     var pausedPath = "";
     var dialog = "";
+    var lastRun;
 
     function run() {
         var event = editor.event();
@@ -83,13 +84,6 @@ function createMindLsp() {
             editor.message("Mind 9 の実行ランナーが見つかりません。配布用 ZIP をすべて展開してください。");
             return;
         }
-        if (editor.updated()) {
-            if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
-            if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== current.path) return;
-            // マクロ内の保存では自動起動マクロが呼ばれない。
-            current.savePending = true;
-            sync(current);
-        }
         var node = hidemaru.getVar("$mindls_node") || "node.exe";
         var library = hidemaru.getVar("$mindls_compiler_library") || "file";
         var home = hidemaru.getVar("$mindls_compiler_home");
@@ -97,10 +91,51 @@ function createMindLsp() {
             editor.message("[server] node のパス設定を確認してください。");
             return;
         }
+        var previous = lastRun && lastRun.path === current.path ? lastRun : { argumentsText: "", inputFile: "" };
+        var argumentsText = editor.input(
+            'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
+            previous.argumentsText
+        );
+        if (!editor.result()) return;
+        var args = parseRunArguments(argumentsText);
+        if (!args) {
+            editor.message('引数は ["引数1", "引数2"] のように文字列の配列で入力してください。NUL 文字は使えません。');
+            return;
+        }
+        var inputFile = editor.input(
+            "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
+            previous.inputFile
+        );
+        if (!editor.result()) return;
+        if (editor.updated()) {
+            if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
+            if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== current.path) return;
+            // マクロ内の保存では自動起動マクロが呼ばれない。
+            current.savePending = true;
+            sync(current);
+        }
+        lastRun = { path: current.path, argumentsText: argumentsText, inputFile: inputFile };
         var command = quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner) + " --file " +
-            quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home);
-        // 非同期、入力なし、UTF-8 の標準出力と標準エラーをアウトプット枠に追記。% 展開は無効。
+            quoteWindowsArgument(current.path) + " " + quoteWindowsArgument(library) + " " + quoteWindowsArgument(home) +
+            " " + quoteWindowsArgument(inputFile);
+        for (var i = 0; i < args.length; i++) command += " " + quoteWindowsArgument(args[i]);
+        // 入力ファイルはランナーが読み、UTF-8 の出力はアウトプット枠に追記。% 展開は無効。
         editor.runex(command, 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
+    }
+
+    function parseRunArguments(value) {
+        if (/^\s*$/.test(value)) return [];
+        var args;
+        try {
+            args = JSON.parse(value);
+        } catch (error) {
+            return null;
+        }
+        if (Object.prototype.toString.call(args) !== "[object Array]") return null;
+        for (var i = 0; i < args.length; i++) {
+            if (typeof args[i] !== "string" || args[i].indexOf("\0") !== -1) return null;
+        }
+        return args;
     }
 
     function quoteWindowsArgument(value) {
