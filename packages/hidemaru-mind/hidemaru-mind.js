@@ -360,6 +360,7 @@ function createMindLsp() {
         var browseLabel = "標準入力ファイルを選択(&F)";
         var pathLabel = "標準入力ファイルのパスを確認・入力(&P)";
         var labels = [browseLabel, pathLabel];
+        var draftPath = previous;
         while (true) {
             var choice = labels[editor.menuarray(labels) - 1];
             if (!choice) return null;
@@ -367,15 +368,37 @@ function createMindLsp() {
             if (choice === browseLabel) {
                 inputFile = selectInputFile(source, previous);
             } else {
-                inputFile = editor.input(
-                    "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
-                    previous
-                );
-                if (!editor.result()) inputFile = null;
+                var pathInput = promptInputPath(draftPath, returnToMenuOnInputCancel);
+                draftPath = pathInput.text;
+                inputFile = pathInput.accepted ? draftPath : null;
             }
             if (inputFile !== null || !returnToMenuOnInputCancel) return inputFile;
             // 秀丸では先頭の項目が初期選択になる。
             labels = choice === pathLabel ? [pathLabel, browseLabel] : [browseLabel, pathLabel];
+        }
+    }
+
+    function promptInputPath(previous, keepDraft) {
+        var picker = hidemaru.getVar("$mindls_dir") + "\\hidemaru-mind-file-picker.exe";
+        if (!keepDraft || !editor.existfile(picker)) {
+            var text = editor.input(
+                "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
+                previous
+            );
+            return editor.result() ? { accepted: true, text: text } : { accepted: false, text: previous };
+        }
+
+        try {
+            return withTemporaryFile(function (output) {
+                var status = runInputDialog(picker, ["--input-path", String(hidemaru.getCurrentWindowHandle()), previous, output]);
+                if (status !== 0 && status !== 1) throw new Error("ダイアログの終了コード: " + status);
+                var text = hidemaru.loadTextFile(output);
+                if (typeof text !== "string") throw new Error("入力内容を読み込めませんでした。");
+                return { accepted: status === 0, text: text };
+            });
+        } catch (error) {
+            editor.message("標準入力ファイルのパスを取得できませんでした。\r\n" + error.message);
+            return { accepted: false, text: previous };
         }
     }
 
@@ -401,17 +424,11 @@ function createMindLsp() {
 
         try {
             return withTemporaryFile(function (output) {
-                var args = [picker, String(hidemaru.getCurrentWindowHandle()), defaults.folder, defaults.fileName, output];
-                for (var i = 0; i < args.length; i++) args[i] = quoteWindowsArgument(args[i]);
-                // ファイル名に含まれる %f などを展開せず、ダイアログが閉じるまで待つ。
-                editor.runex(args.join(" "), 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
-                if (editor.result()) {
-                    var status = editor.getresultex(9);
-                    if (status === 1) return null;
-                    if (status === 0) {
-                        var selected = hidemaru.loadTextFile(output);
-                        if (selected) return selected;
-                    }
+                var status = runInputDialog(picker, [String(hidemaru.getCurrentWindowHandle()), defaults.folder, defaults.fileName, output]);
+                if (status === 1) return null;
+                if (status === 0) {
+                    var selected = hidemaru.loadTextFile(output);
+                    if (selected) return selected;
                 }
                 editor.message("ファイル選択ダイアログの結果を受け取れませんでした。");
                 return null;
@@ -420,6 +437,14 @@ function createMindLsp() {
             editor.message("標準入力ファイルを選択できませんでした。\r\n" + error.message);
             return null;
         }
+    }
+
+    function runInputDialog(picker, parameters) {
+        var args = [picker].concat(parameters);
+        for (var i = 0; i < args.length; i++) args[i] = quoteWindowsArgument(args[i]);
+        // 入力欄の %f などを展開せず、ダイアログが閉じるまで待つ。
+        editor.runex(args.join(" "), 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
+        return editor.result() ? editor.getresultex(9) : -1;
     }
 
     function withTemporaryFile(action) {
