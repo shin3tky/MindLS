@@ -241,7 +241,8 @@ function createMindLsp() {
             var isNewInput = choice === "browse";
             var isSavedInput = choice === "recheckSavedAndRun";
             if (isNewInput) {
-                inputToRecheck = selectInputFile(source, missingPath);
+                var browseNearestFolder = !!(inputMenu.runArguments && selectedInputPath);
+                inputToRecheck = selectInputFile(source, missingPath, browseNearestFolder);
                 if (inputToRecheck === null) {
                     inputToRecheck = selectedInputPath || savedInputFile;
                     checkedPath = inputToRecheck ? findMissingInputPath(command, source, inputToRecheck) : null;
@@ -427,9 +428,9 @@ function createMindLsp() {
         }
     }
 
-    function selectInputFile(source, previous, browseFromDraft) {
+    function selectInputFile(source, previous, browseNearestFolder) {
         var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-        var selected = browseInputFile(inputBrowseDefaults(folder, previous, browseFromDraft));
+        var selected = browseInputFile(inputBrowseDefaults(folder, previous, browseNearestFolder));
         return selected ? inputPathForSettings(source, selected) : null;
     }
 
@@ -484,14 +485,14 @@ function createMindLsp() {
         }
     }
 
-    function inputBrowseDefaults(sourceFolder, inputFile, browseFromDraft) {
+    function inputBrowseDefaults(sourceFolder, inputFile, browseNearestFolder) {
         var fallback = { folder: sourceFolder, fileName: "" };
         var path = resolveInputBrowsePath(sourceFolder, inputFile);
         if (!path) return fallback;
         var nameStart = path.lastIndexOf("\\") + 1;
         var folder = path.slice(0, nameStart);
         var defaults = { folder: folder, fileName: path.slice(nameStart) };
-        if (browseFromDraft) return draftBrowseDefaults(defaults, fallback);
+        if (browseNearestFolder) return nearestInputBrowseDefaults(defaults, fallback);
         if (folder.toLowerCase() === sourceFolder.toLowerCase()) return defaults;
         var attributes = editor.existfile(folder.replace(/([^:])\\$/, "$1"), 1);
         if (attributes > 0 && (attributes & 0x10)) return defaults;
@@ -521,7 +522,7 @@ function createMindLsp() {
         return { folder: files.GetAbsolutePathName(path).replace(/\\?$/, "\\"), fileName: "" };
     }
 
-    function draftBrowseDefaults(defaults, fallback) {
+    function nearestInputBrowseDefaults(defaults, fallback) {
         try {
             var files = hidemaru.createObject("Scripting.FileSystemObject");
             var folderDefaults = existingFolderDefaults(files, defaults.folder + defaults.fileName);
