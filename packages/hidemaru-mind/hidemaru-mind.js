@@ -163,7 +163,7 @@ function createMindLsp() {
             if (!choice) return null;
             if (choice === 1) {
                 var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-                var selected = editor.browsefile(folder, "*.*");
+                var selected = editor.browsefile(inputBrowseFolder(folder, previous), "*.*");
                 if (!selected) return null;
                 // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
                 var prefix = selected.slice(0, folder.length);
@@ -175,6 +175,28 @@ function createMindLsp() {
             previous
         );
         return editor.result() ? inputFile : null;
+    }
+
+    function inputBrowseFolder(sourceFolder, inputFile) {
+        if (!inputFile) return sourceFolder;
+        var path = inputFile.replace(/\//g, "\\");
+        if (/^\\(?!\\)/.test(path)) {
+            var volume = /^(?:[a-z]:|\\\\[^\\]+\\[^\\]+)/i.exec(sourceFolder);
+            if (!volume) return sourceFolder;
+            path = volume[0] + path;
+        } else if (!/^(?:[a-z]:\\|\\\\)/i.test(path)) {
+            if (/^[a-z]:/i.test(path)) {
+                if (path.slice(0, 2).toLowerCase() !== sourceFolder.slice(0, 2).toLowerCase()) return sourceFolder;
+                path = path.slice(2);
+            }
+            path = sourceFolder + path;
+        }
+        var folder = path.slice(0, path.lastIndexOf("\\") + 1);
+        if (folder.toLowerCase() === sourceFolder.toLowerCase()) return sourceFolder;
+        var attributes = editor.existfile(folder.replace(/([^:])\\$/, "$1"), 1);
+        if (attributes > 0 && (attributes & 0x10)) return folder;
+        // ドライブや共有のルートは、フォルダーの属性を取得できないことがある。
+        return editor.existfile(folder + "*") ? folder : sourceFolder;
     }
 
     function loadRunOptions(source, required) {
