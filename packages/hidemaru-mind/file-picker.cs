@@ -13,12 +13,15 @@ internal static class FilePicker
         if (args.Length != 4 || !long.TryParse(args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out handle))
             return 2;
 
+        // マクロからは末尾に区切りのあるフォルダーとファイル名を受け取る。
+        var folder = args[1];
+        var savedName = args[2];
         Application.EnableVisualStyles();
         using (var dialog = new OpenFileDialog
         {
             Title = "標準入力ファイルを選択",
-            InitialDirectory = args[1],
-            FileName = args[2],
+            InitialDirectory = folder,
+            FileName = File.Exists(folder + savedName) ? savedName : string.Empty,
             Filter = "すべてのファイル (*.*)|*.*",
             CheckFileExists = true,
             RestoreDirectory = true
