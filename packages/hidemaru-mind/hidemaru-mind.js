@@ -478,8 +478,8 @@ function createMindLsp() {
         var nameStart = path.lastIndexOf("\\") + 1;
         var folder = path.slice(0, nameStart);
         var defaults = { folder: folder, fileName: path.slice(nameStart) };
-        if (folder.toLowerCase() === sourceFolder.toLowerCase()) return defaults;
         if (browseFromDraft) return draftBrowseDefaults(defaults, fallback);
+        if (folder.toLowerCase() === sourceFolder.toLowerCase()) return defaults;
         var attributes = editor.existfile(folder.replace(/([^:])\\$/, "$1"), 1);
         if (attributes > 0 && (attributes & 0x10)) return defaults;
         // ドライブや共有のルートは、フォルダーの属性を取得できないことがある。
@@ -489,11 +489,18 @@ function createMindLsp() {
     function draftBrowseDefaults(defaults, fallback) {
         try {
             var files = hidemaru.createObject("Scripting.FileSystemObject");
-            var folder = files.GetAbsolutePathName(defaults.folder);
+            var folder = defaults.folder;
+            var fileName = defaults.fileName;
+            // 末尾に区切りがなくても、既存のフォルダーならパス全体を使う。
+            var path = folder + fileName;
+            if (files.FolderExists(path)) {
+                folder = path;
+                fileName = "";
+            }
+            folder = files.GetAbsolutePathName(folder);
             var volume = files.GetDriveName(folder);
             if (!volume) return fallback;
             var root = volume + "\\";
-            var fileName = defaults.fileName;
             while (folder && folder.length >= volume.length) {
                 var candidate = folder.replace(/\\?$/, "\\");
                 if (files.FolderExists(candidate)) return { folder: candidate, fileName: fileName };
