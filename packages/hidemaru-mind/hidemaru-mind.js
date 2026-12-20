@@ -113,10 +113,10 @@ function createMindLsp() {
         if (useSavedOptions && options.inputFile) {
             var status = runWindowsRunner(command, "--check-input-file", [path, options.inputFile]);
             if (status === 2) {
-                var selected = selectInputFile(path, options.inputFile);
-                if (!selected) return;
-                options.inputFile = selected;
-                replacedInput = true;
+                var inputFile = promptMissingInput(path, options.inputFile);
+                if (inputFile === null) return;
+                options.inputFile = inputFile;
+                replacedInput = inputFile !== "";
             } else if (status !== 0) {
                 editor.message("保存済みの標準入力ファイルを確認できませんでした。");
                 return;
@@ -133,6 +133,17 @@ function createMindLsp() {
         var home = hidemaru.getVar("$mindls_compiler_home");
         var mode = useSavedOptions ? "--file" : "--remember-file";
         runWindowsRunner(command, mode, [path, library, home], options);
+    }
+
+    function promptMissingInput(source, previous) {
+        var choice = editor.menuarray([
+            "標準入力ファイルを選び直す(&F)",
+            "今回だけ標準入力なしで実行(&N)",
+            "実行をキャンセル(&C)"
+        ]);
+        if (choice === 1) return selectInputFile(source, previous);
+        if (choice === 2) return "";
+        return null;
     }
 
     function editRunOptions(path) {
