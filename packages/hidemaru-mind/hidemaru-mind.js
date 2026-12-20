@@ -125,7 +125,7 @@ function createMindLsp() {
         var command = getWindowsRunnerCommand();
         if (!command) return;
         var previous = loadRunOptions(path, false) || { arguments: [], inputFile: "" };
-        var options = promptRunOptions(previous);
+        var options = promptRunOptions(previous, path);
         if (options) runWindowsRunner(command, "--save-options", [path], options);
     }
 
@@ -139,7 +139,7 @@ function createMindLsp() {
         if (saveOnly && !editor.result()) editor.message("実行設定を保存するランナーを起動できませんでした。");
     }
 
-    function promptRunOptions(previous) {
+    function promptRunOptions(previous, source) {
         var argumentsText = editor.input(
             'コマンドライン引数を入力してください。空欄は引数なしです。\r\n例  ["日本語 引数", "2"]',
             previous.arguments.length ? JSON.stringify(previous.arguments) : ""
@@ -150,12 +150,27 @@ function createMindLsp() {
             editor.message('引数は ["引数1", "引数2"] のように文字列の配列で入力してください。NUL 文字は使えません。');
             return null;
         }
+        var inputFile = promptInputFile(previous.inputFile, source);
+        return inputFile === null ? null : { arguments: args, inputFile: inputFile };
+    }
+
+    function promptInputFile(previous, source) {
+        if (source) {
+            var choice = editor.menuarray([
+                "標準入力ファイルを選択(&F)",
+                "標準入力ファイルのパスを確認・入力(&P)"
+            ]);
+            if (!choice) return null;
+            if (choice === 1) {
+                var folder = source.slice(0, source.lastIndexOf("\\") + 1);
+                return editor.browsefile(folder, "*.*") || null;
+            }
+        }
         var inputFile = editor.input(
             "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
-            previous.inputFile
+            previous
         );
-        if (!editor.result()) return null;
-        return { arguments: args, inputFile: inputFile };
+        return editor.result() ? inputFile : null;
     }
 
     function loadRunOptions(source, required) {
