@@ -8,9 +8,9 @@ $mindls_root = getinistrw($mindls_ini, "server", "root");
 #mindls_compile_on_save = getininumw($mindls_ini, "compiler", "enabled");
 $mindls_compiler_home = getinistrw($mindls_ini, "compiler", "home");
 $mindls_compiler_library = getinistrw($mindls_ini, "compiler", "library");
-#mindls_run_saved = 0;
-if (argcount > 0 && getarg(0) == "run-saved" && event == 0) {
-    #mindls_run_saved = 1;
+$mindls_action = "";
+if (argcount > 0 && event == 0) {
+    $mindls_action = getarg(0);
 }
 
 $mindls_bundle = $mindls_dir + "\\mind-language-server.cjs";

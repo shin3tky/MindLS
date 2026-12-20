@@ -3,8 +3,11 @@ var mindLsp;
 if (!mindLsp) {
     mindLsp = createMindLsp();
 }
-if (hidemaru.getVar("#mindls_run_saved") === 1) {
+var mindLspAction = hidemaru.getVar("$mindls_action");
+if (mindLspAction === "run-saved") {
     mindLsp.runSaved();
+} else if (mindLspAction === "resume-input") {
+    mindLsp.resumeMissingInput();
 } else {
     mindLsp.run();
 }
@@ -28,6 +31,7 @@ function createMindLsp() {
     var session;
     var pausedPath = "";
     var dialog = "";
+    var pendingInputMenu;
 
     function run() {
         var event = editor.event();
@@ -103,21 +107,22 @@ function createMindLsp() {
         return quoteWindowsArgument(node) + " " + quoteWindowsArgument(runner);
     }
 
-    function buildAndRun(path, useSavedOptions) {
+    function buildAndRun(path, useSavedOptions, resumedMissingPath) {
+        pendingInputMenu = null;
         var command = getWindowsRunnerCommand();
         if (!command) return;
         var options = loadRunOptions(path, useSavedOptions);
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
         var saveInputChange = false;
-        if (useSavedOptions && options.inputFile) {
-            var missingPath = findMissingInputPath(command, path, options.inputFile);
+        if (useSavedOptions && (resumedMissingPath || options.inputFile)) {
+            var missingPath = resumedMissingPath || findMissingInputPath(command, path, options.inputFile);
             if (missingPath === null) {
                 editor.message("保存済みの標準入力ファイルを確認できませんでした。");
                 return;
             }
             if (missingPath) {
-                var missingInput = promptMissingInput(path, missingPath);
+                var missingInput = promptMissingInput(path, missingPath, !!resumedMissingPath);
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
                 saveInputChange = missingInput.saveOptions;
@@ -149,26 +154,61 @@ function createMindLsp() {
         }
     }
 
-    function promptMissingInput(source, missingPath) {
-        var choice = editor.menuarray([
+    function promptMissingInput(source, missingPath, returnOnFocus) {
+        var labels = [
             "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&"),
             "今回だけ標準入力なしで実行(&N)",
             "標準入力の指定を消去して実行(&D)",
             "見つからなかったファイルのパスをコピー(&P)",
             "エクスプローラーでフォルダーを開く(&E)",
             "実行をキャンセル(&C)"
-        ]);
+        ];
+        var choice;
+        do {
+            choice = editor.menuarray(labels);
+            if (choice === 4) {
+                editor.setclipboard(missingPath);
+                if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
+                returnOnFocus = true;
+            }
+        } while (choice === 4);
+        if ((choice === 5 && openInputFolder(source, missingPath)) || (choice === 0 && returnOnFocus)) {
+            deferMissingInputMenu(source, missingPath, choice === 5);
+            return null;
+        }
         if (choice === 1) {
             var inputFile = selectInputFile(source, missingPath);
             return inputFile === null ? null : { inputFile: inputFile, saveOptions: true };
         }
         if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
-        if (choice === 4) {
-            editor.setclipboard(missingPath);
-            if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
-        }
-        if (choice === 5) openInputFolder(source, missingPath);
         return null;
+    }
+
+    function deferMissingInputMenu(source, path, openedExplorer) {
+        var directory = hidemaru.getVar("$mindls_dir");
+        var picker = directory + "\\hidemaru-mind-file-picker.exe";
+        if (!editor.existfile(picker)) return;
+        var command = quoteWindowsArgument(picker) + " --wait-for-editor " +
+            String(hidemaru.getCurrentWindowHandle()) + (openedExplorer ? " explorer" : "");
+        var child = hidemaru.runProcess(command, directory, "stdio", "utf8");
+        if (!child || !child.processID) return;
+        var request = { source: source, path: path };
+        pendingInputMenu = request;
+        // Explorer が前面にある間はメニューを出さず、元の秀丸に戻ってからマクロを再開する。
+        child.onClose(function () {
+            if (pendingInputMenu !== request) return;
+            if (child.exitCode === 0 && hidemaru.getFileFullPath() === source) {
+                hidemaru.postExecMacroFile(directory + "\\hidemaru-mind.mac", "resume-input");
+            } else {
+                pendingInputMenu = null;
+            }
+        });
+    }
+
+    function resumeMissingInput() {
+        var request = pendingInputMenu;
+        if (!request || hidemaru.getFileFullPath() !== request.source) return;
+        buildAndRun(request.source, true, request.path);
     }
 
     function openInputFolder(source, missingPath) {
@@ -177,8 +217,10 @@ function createMindLsp() {
         try {
             var shell = hidemaru.createObject("Shell.Application");
             shell.Explore(folder);
+            return true;
         } catch (error) {
             editor.message("エクスプローラーでフォルダーを開けませんでした。\r\n" + folder);
+            return false;
         }
     }
 
@@ -863,7 +905,8 @@ function createMindLsp() {
     }
 
     return {
-        run: run, runSaved: runSaved, applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
+        run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
+        applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
 }
