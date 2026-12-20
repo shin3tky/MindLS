@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, open, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -130,6 +130,20 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal, out
 
 async function main(): Promise<void> {
   const [mode = '', argument = '', ...parameters] = process.argv.slice(2);
+  if (mode === '--check-input-file') {
+    const [inputFile = ''] = parameters;
+    if (inputFile === '') return;
+    try {
+      // 秀丸からの実行時と同じ基準で解決し、選び直しが必要な場合は 2 を返す。
+      const input = await stat(resolve(dirname(argument), inputFile));
+      if (!input.isFile()) process.exitCode = 2;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
+      process.exitCode = 2;
+    }
+    return;
+  }
   if (mode === '--save-options') {
     const [inputFile = '', ...args] = parameters;
     if (!/\.src$/i.test(argument)) throw new Error('実行設定の保存先となる .src を指定してください。');

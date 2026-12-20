@@ -109,12 +109,26 @@ function createMindLsp() {
         var options = loadRunOptions(path, useSavedOptions);
         if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
         if (!options) return;
+        var replacedInput = false;
+        if (useSavedOptions && options.inputFile) {
+            var status = runWindowsRunner(command, "--check-input-file", [path, options.inputFile]);
+            if (status === 2) {
+                var selected = selectInputFile(path, options.inputFile);
+                if (!selected) return;
+                options.inputFile = selected;
+                replacedInput = true;
+            } else if (status !== 0) {
+                editor.message("保存済みの標準入力ファイルを確認できませんでした。");
+                return;
+            }
+        }
         if (editor.updated()) {
             if (!editor.question("編集中のファイルを保存してから Mind 9 でビルドして実行しますか？")) return;
             if (!editor.save() || editor.updated() || hidemaru.getFileFullPath() !== path) return;
             // マクロ内の保存では自動起動マクロが呼ばれない。
             syncSaved(path);
         }
+        if (replacedInput && runWindowsRunner(command, "--save-options", [path], options) !== 0) return;
         var library = hidemaru.getVar("$mindls_compiler_library") || "file";
         var home = hidemaru.getVar("$mindls_compiler_home");
         var mode = useSavedOptions ? "--file" : "--remember-file";
@@ -130,13 +144,19 @@ function createMindLsp() {
     }
 
     function runWindowsRunner(command, mode, parameters, options) {
-        var args = parameters.concat([options.inputFile], options.arguments);
+        var args = options ? parameters.concat([options.inputFile], options.arguments) : parameters;
         command += " " + mode;
         for (var i = 0; i < args.length; i++) command += " " + quoteWindowsArgument(args[i]);
-        // 設定の編集では書き込みの完了を待つ。UTF-8 の出力はアウトプット枠に追記し、% 展開は無効にする。
+        // 入力ファイルの確認と設定の保存は結果を待つ。UTF-8 で出力し、% 展開は無効にする。
         var saveOnly = mode === "--save-options";
-        editor.runex(command, saveOnly ? 1 : 0, 0, "", 8, "", 1, "", 1, "", 2, 0, 6, 1);
-        if (saveOnly && !editor.result()) editor.message("実行設定を保存するランナーを起動できませんでした。");
+        var checkOnly = mode === "--check-input-file";
+        editor.runex(command, saveOnly || checkOnly ? 1 : 0, 0, "", checkOnly ? 0 : 8, "", checkOnly ? 8 : 1,
+            "", 1, "", 2, 0, 6, 1);
+        if (saveOnly || checkOnly) {
+            if (editor.result()) return editor.getresultex(9);
+            if (saveOnly) editor.message("実行設定を保存するランナーを起動できませんでした。");
+            return -1;
+        }
     }
 
     function promptRunOptions(previous, source) {
@@ -162,20 +182,22 @@ function createMindLsp() {
             ];
             var choice = editor.menuarray(labels);
             if (!choice) return null;
-            if (choice === 1) {
-                var folder = source.slice(0, source.lastIndexOf("\\") + 1);
-                var selected = browseInputFile(inputBrowseDefaults(folder, previous));
-                if (!selected) return null;
-                // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
-                var prefix = selected.slice(0, folder.length);
-                return prefix.toLowerCase() === folder.toLowerCase() ? selected.slice(folder.length) : selected;
-            }
+            if (choice === 1) return selectInputFile(source, previous);
         }
         var inputFile = editor.input(
             "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
             previous
         );
         return editor.result() ? inputFile : null;
+    }
+
+    function selectInputFile(source, previous) {
+        var folder = source.slice(0, source.lastIndexOf("\\") + 1);
+        var selected = browseInputFile(inputBrowseDefaults(folder, previous));
+        if (!selected) return null;
+        // 末尾の区切りも比較し、同じ名前で始まる別のフォルダーを除く。
+        var prefix = selected.slice(0, folder.length);
+        return prefix.toLowerCase() === folder.toLowerCase() ? selected.slice(folder.length) : selected;
     }
 
     function browseInputFile(defaults) {
