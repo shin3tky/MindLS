@@ -131,17 +131,18 @@ async function run(options: RunOptions, args: string[], signal: AbortSignal, out
 async function main(): Promise<void> {
   const [mode = '', argument = '', ...parameters] = process.argv.slice(2);
   if (mode === '--check-input-file') {
-    const [inputFile = ''] = parameters;
+    const [inputFile = '', output = ''] = parameters;
     if (inputFile === '') return;
+    const resolved = resolve(dirname(argument), inputFile);
     try {
-      // 秀丸からの実行時と同じ基準で解決し、選び直しが必要な場合は 2 を返す。
-      const input = await stat(resolve(dirname(argument), inputFile));
-      if (!input.isFile()) process.exitCode = 2;
+      if ((await stat(resolved)).isFile()) return;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') throw error;
-      process.exitCode = 2;
     }
+    // 秀丸のメニューに、実行時と同じ基準で解決したパスを渡す。
+    if (output !== '') await writeFile(output, `\ufeff${resolved}`, 'utf8');
+    process.exitCode = 2;
     return;
   }
   if (mode === '--save-options') {

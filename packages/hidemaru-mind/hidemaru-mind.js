@@ -111,15 +111,16 @@ function createMindLsp() {
         if (!options) return;
         var saveInputChange = false;
         if (useSavedOptions && options.inputFile) {
-            var status = runWindowsRunner(command, "--check-input-file", [path, options.inputFile]);
-            if (status === 2) {
-                var missingInput = promptMissingInput(path, options.inputFile);
+            var missingPath = findMissingInputPath(command, path, options.inputFile);
+            if (missingPath === null) {
+                editor.message("保存済みの標準入力ファイルを確認できませんでした。");
+                return;
+            }
+            if (missingPath) {
+                var missingInput = promptMissingInput(path, missingPath);
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
                 saveInputChange = missingInput.saveOptions;
-            } else if (status !== 0) {
-                editor.message("保存済みの標準入力ファイルを確認できませんでした。");
-                return;
             }
         }
         if (editor.updated()) {
@@ -135,15 +136,28 @@ function createMindLsp() {
         runWindowsRunner(command, mode, [path, library, home], options);
     }
 
-    function promptMissingInput(source, previous) {
+    function findMissingInputPath(command, source, inputFile) {
+        try {
+            return withTemporaryFile(function (output) {
+                var status = runWindowsRunner(command, "--check-input-file", [source, inputFile, output]);
+                if (status === 0) return "";
+                if (status === 2) return hidemaru.loadTextFile(output) || null;
+                return null;
+            });
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function promptMissingInput(source, missingPath) {
         var choice = editor.menuarray([
-            "標準入力ファイルを選び直す(&F)",
+            "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&"),
             "今回だけ標準入力なしで実行(&N)",
             "標準入力の指定を消去して実行(&D)",
             "実行をキャンセル(&C)"
         ]);
         if (choice === 1) {
-            var inputFile = selectInputFile(source, previous);
+            var inputFile = selectInputFile(source, missingPath);
             return inputFile === null ? null : { inputFile: inputFile, saveOptions: true };
         }
         if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
@@ -222,33 +236,39 @@ function createMindLsp() {
             return editor.browsefile(defaults.folder, "*.*");
         }
 
-        var files = hidemaru.createObject("Scripting.FileSystemObject");
-        var output = "";
         try {
-            var path = files.BuildPath(files.GetSpecialFolder(2).Path, files.GetTempName());
-            var temp = files.CreateTextFile(path, false);
-            output = path;
-            temp.Close();
-
-            var args = [picker, String(hidemaru.getCurrentWindowHandle()), defaults.folder, defaults.fileName, output];
-            for (var i = 0; i < args.length; i++) args[i] = quoteWindowsArgument(args[i]);
-            // ファイル名に含まれる %f などを展開せず、ダイアログが閉じるまで待つ。
-            editor.runex(args.join(" "), 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
-            if (editor.result()) {
-                var status = editor.getresultex(9);
-                if (status === 1) return null;
-                if (status === 0) {
-                    var selected = hidemaru.loadTextFile(output);
-                    if (selected) return selected;
+            return withTemporaryFile(function (output) {
+                var args = [picker, String(hidemaru.getCurrentWindowHandle()), defaults.folder, defaults.fileName, output];
+                for (var i = 0; i < args.length; i++) args[i] = quoteWindowsArgument(args[i]);
+                // ファイル名に含まれる %f などを展開せず、ダイアログが閉じるまで待つ。
+                editor.runex(args.join(" "), 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
+                if (editor.result()) {
+                    var status = editor.getresultex(9);
+                    if (status === 1) return null;
+                    if (status === 0) {
+                        var selected = hidemaru.loadTextFile(output);
+                        if (selected) return selected;
+                    }
                 }
-            }
-            editor.message("ファイル選択ダイアログの結果を受け取れませんでした。");
+                editor.message("ファイル選択ダイアログの結果を受け取れませんでした。");
+                return null;
+            });
         } catch (error) {
             editor.message("標準入力ファイルを選択できませんでした。\r\n" + error.message);
-        } finally {
-            if (output) files.DeleteFile(output);
+            return null;
         }
-        return null;
+    }
+
+    function withTemporaryFile(action) {
+        var files = hidemaru.createObject("Scripting.FileSystemObject");
+        var path = files.BuildPath(files.GetSpecialFolder(2).Path, files.GetTempName());
+        var temp = files.CreateTextFile(path, false);
+        try {
+            temp.Close();
+            return action(path);
+        } finally {
+            files.DeleteFile(path);
+        }
     }
 
     function inputBrowseDefaults(sourceFolder, inputFile) {
