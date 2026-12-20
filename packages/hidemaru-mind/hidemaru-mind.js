@@ -111,12 +111,17 @@ function createMindLsp() {
         pendingInputMenu = null;
         var command = getWindowsRunnerCommand();
         if (!command) return;
-        var options = loadRunOptions(path, useSavedOptions);
-        if (!useSavedOptions) options = promptRunOptions(options || { arguments: [], inputFile: "" });
+        var savedOptions = loadRunOptions(path, useSavedOptions);
+        var options = savedOptions;
+        if (!useSavedOptions) {
+            options = resumedInputMenu ? { arguments: resumedInputMenu.runArguments, inputFile: "" } :
+                promptRunOptions(savedOptions || { arguments: [], inputFile: "" });
+        }
         if (!options) return;
+        var mode = useSavedOptions ? "--file" : "--remember-file";
         var saveInputChange = false;
         var sourceSaveConfirmed = false;
-        if (useSavedOptions && (resumedInputMenu || options.inputFile)) {
+        if (resumedInputMenu || (options.inputFile && (useSavedOptions || editor.updated()))) {
             var missingPath = resumedInputMenu ? resumedInputMenu.path : findMissingInputPath(command, path, options.inputFile);
             if (missingPath === "" && editor.updated()) {
                 if (!confirmSourceSave()) return;
@@ -124,16 +129,24 @@ function createMindLsp() {
                 missingPath = findMissingInputPath(command, path, options.inputFile);
             }
             if (missingPath === null) {
-                editor.message("保存済みの標準入力ファイルを確認できませんでした。");
+                editor.message(useSavedOptions ? "保存済みの標準入力ファイルを確認できませんでした。" :
+                    "指定した標準入力ファイルを確認できませんでした。");
                 return;
             }
             if (missingPath) {
-                var inputMenu = resumedInputMenu || { path: missingPath, checkedPath: sourceSaveConfirmed ? missingPath : undefined };
-                var missingInput = promptMissingInput(command, path, options.inputFile, inputMenu);
+                var inputMenu = resumedInputMenu || {
+                    path: missingPath,
+                    checkedPath: !useSavedOptions || sourceSaveConfirmed ? missingPath : undefined,
+                    isSelection: !useSavedOptions,
+                    runArguments: useSavedOptions ? null : options.arguments
+                };
+                var missingInput = promptMissingInput(command, path, savedOptions ? savedOptions.inputFile : "", inputMenu);
                 if (!missingInput) return;
                 options.inputFile = missingInput.inputFile;
+                if (missingInput.useSavedArguments && savedOptions) options.arguments = savedOptions.arguments;
                 saveInputChange = missingInput.saveOptions;
                 sourceSaveConfirmed = missingInput.sourceSaveConfirmed;
+                mode = "--file";
             }
         }
         if (editor.updated()) {
@@ -145,7 +158,6 @@ function createMindLsp() {
         if (saveInputChange && runWindowsRunner(command, "--save-options", [path], options) !== 0) return;
         var library = hidemaru.getVar("$mindls_compiler_library") || "file";
         var home = hidemaru.getVar("$mindls_compiler_home");
-        var mode = useSavedOptions ? "--file" : "--remember-file";
         runWindowsRunner(command, mode, [path, library, home], options);
     }
 
@@ -194,9 +206,13 @@ function createMindLsp() {
             // 秀丸は先頭項目を初期選択にする。
             // ファイル選択からメニューに戻ったときは、Enter で選び直せるようにする。
             var preferRecheck = checkedPath === "" && !selectedInputPath && choice !== "browse";
-            var order = ["browse", "runWithoutInput", "clearInputAndRun", "copyPath", "openFolder"];
-            if (preferRecheck) order.unshift("recheckSavedAndRun");
-            else order.push("recheckSavedAndRun");
+            var order = ["browse", "runWithoutInput"];
+            if (savedInputFile) order.push("clearInputAndRun");
+            order.push("copyPath", "openFolder");
+            if (savedInputFile) {
+                if (preferRecheck) order.unshift("recheckSavedAndRun");
+                else order.push("recheckSavedAndRun");
+            }
             order.push("cancel");
             if (selectedInputPath && checkedPath === "") order.splice(1, 0, "saveRestoredAndRun", "runRestoredOnce");
             var menuLabels = [];
@@ -209,12 +225,16 @@ function createMindLsp() {
             }
             if (choice === "openFolder") {
                 if (openInputFolder(source, missingPath)) {
-                    deferMissingInputMenu({ source: source, path: missingPath, isSelection: !!selectedInputPath, recheckOnOpen: true });
+                    deferMissingInputMenu({
+                        source: source, path: missingPath, isSelection: !!selectedInputPath,
+                        recheckOnOpen: true, runArguments: inputMenu.runArguments
+                    });
                 }
                 return null;
             }
             if (choice === "runWithoutInput" || choice === "clearInputAndRun") {
-                return { inputFile: "", saveOptions: choice === "clearInputAndRun" };
+                var clearInput = choice === "clearInputAndRun";
+                return { inputFile: "", saveOptions: clearInput, useSavedArguments: clearInput };
             }
             if (!choice || choice === "cancel") return null;
 
@@ -243,7 +263,12 @@ function createMindLsp() {
             if (checkedPath === "") {
                 var saveRestored = choice === "saveRestoredAndRun";
                 var inputToRun = saveRestored ? inputPathForSettings(source, inputToRecheck) : inputToRecheck;
-                return { inputFile: inputToRun, saveOptions: isNewInput || saveRestored, sourceSaveConfirmed: sourceSaveConfirmed };
+                return {
+                    inputFile: inputToRun,
+                    saveOptions: isNewInput || saveRestored,
+                    useSavedArguments: isSavedInput,
+                    sourceSaveConfirmed: sourceSaveConfirmed
+                };
             }
             if (checkedPath && isNewInput) selectedInputPath = checkedPath;
             if (checkedPath === null) {
@@ -276,7 +301,7 @@ function createMindLsp() {
     function resumeMissingInput() {
         var request = pendingInputMenu;
         if (!request || hidemaru.getFileFullPath() !== request.source) return;
-        buildAndRun(request.source, true, request);
+        buildAndRun(request.source, !request.runArguments, request);
     }
 
     function openInputFolder(source, missingPath) {
