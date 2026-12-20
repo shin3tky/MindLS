@@ -154,6 +154,7 @@ function createMindLsp() {
             "標準入力ファイルを選び直す(&F)\t" + missingPath.replace(/&/g, "&&"),
             "今回だけ標準入力なしで実行(&N)",
             "標準入力の指定を消去して実行(&D)",
+            "見つからなかったファイルのパスをコピー(&P)",
             "実行をキャンセル(&C)"
         ]);
         if (choice === 1) {
@@ -161,6 +162,10 @@ function createMindLsp() {
             return inputFile === null ? null : { inputFile: inputFile, saveOptions: true };
         }
         if (choice === 2 || choice === 3) return { inputFile: "", saveOptions: choice === 3 };
+        if (choice === 4) {
+            editor.setclipboard(missingPath);
+            if (!editor.result()) editor.message("標準入力ファイルのパスをクリップボードにコピーできませんでした。");
+        }
         return null;
     }
 
