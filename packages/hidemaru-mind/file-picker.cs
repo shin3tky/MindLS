@@ -18,6 +18,12 @@ internal static class FilePicker
                 return 2;
             return WaitForEditor(new IntPtr(handle));
         }
+        if (args.Length == 4 && args[0] == "--input-path")
+        {
+            if (!long.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out handle))
+                return 2;
+            return InputPath(new EditorWindow(handle), args[2], args[3]);
+        }
         if (args.Length != 4 || !long.TryParse(args[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out handle))
             return 2;
 
@@ -40,6 +46,66 @@ internal static class FilePicker
 
             File.WriteAllText(args[3], dialog.FileName, new UTF8Encoding(true));
             return 0;
+        }
+    }
+
+    private static int InputPath(IWin32Window owner, string initialPath, string output)
+    {
+        Application.EnableVisualStyles();
+        using (var dialog = new Form
+        {
+            Text = "標準入力ファイルのパスを確認・入力",
+            StartPosition = FormStartPosition.CenterParent,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            AutoScaleMode = AutoScaleMode.Font,
+            MaximizeBox = false,
+            MinimizeBox = false
+        })
+        {
+            var layout = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12)
+            };
+            var description = new Label
+            {
+                AutoSize = true,
+                Text = "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。"
+            };
+            var input = new TextBox
+            {
+                AccessibleName = "標準入力ファイルのパス",
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Text = initialPath,
+                Width = 480
+            };
+            var buttons = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Anchor = AnchorStyles.Right
+            };
+            var accept = new Button { Text = "OK", DialogResult = DialogResult.OK };
+            var cancel = new Button { Text = "キャンセル", DialogResult = DialogResult.Cancel };
+            buttons.Controls.Add(accept);
+            buttons.Controls.Add(cancel);
+            layout.Controls.Add(description);
+            layout.Controls.Add(input);
+            layout.Controls.Add(buttons);
+            dialog.Controls.Add(layout);
+            dialog.AcceptButton = accept;
+            dialog.CancelButton = cancel;
+            dialog.ActiveControl = input;
+            input.SelectAll();
+
+            var result = dialog.ShowDialog(owner);
+            File.WriteAllText(output, input.Text, new UTF8Encoding(true));
+            return result == DialogResult.OK ? 0 : 1;
         }
     }
 
