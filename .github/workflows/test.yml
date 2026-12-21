@@ -27,9 +27,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 26.5.0 は package.json の engines.node の下限。26.x はその系列の最新。
+        # 26.15.1 は package.json の engines.node の下限。26.x はその系列の最新。
         node-version:
-          - 26.5.0
+          - '26.15.1'
           - 26.x
     steps:
       - name: Check out
