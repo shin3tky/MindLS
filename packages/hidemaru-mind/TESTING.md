@@ -14,6 +14,18 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 4. Node.js の基準を 26.15.1 に更新する際、既存の 0.1.0 ZIP を展開し、`hidemaru-mind.ini` で Node.js 26.15.1 の実行ファイルを指定しました。秀丸での定義ジャンプと Mind 9.03 のビルド・実行を確認し、アウトプット枠に「Node.js 26.15.1 で実行を確認」と終了コード `0` が表示されました。
 5. 標準入力ダイアログを確認した Windows 11 26H2 環境には .NET Framework 4.8.1 がインストールされていました。レジストリの `NDP\v4\Full` は `Install=1`、`Release=534296`、`Version=4.8.10008` でした。[Microsoft Learn のバージョン確認方法](https://learn.microsoft.com/ja-jp/dotnet/framework/install/how-to-determine-which-versions-are-installed)
 
+### 初期状態に戻した秀丸への導入確認（2026-12-21）
+
+`dist/hidemaru-mind.zip`（`VERSION.txt` は `0.1.0`）を展開した `D:\hidemaru-mind` で確認しました。展開済みの26ファイルは ZIP 内のファイルとすべて一致しました。確認に使った ZIP の SHA-256 は `317A690022824E70020C49ED6DFBFC7B91DBA4BA20B725CC4AC5BEDE4BAC8190` です。
+
+同梱の `INSTALL.txt` に従い、`hidemaru-mind.ini` で Node.js 26.15.1 の `node.exe` と Mind 9.03 の `D:\Mind9` を指定し、保存時のコンパイラ診断を有効にしました。.NET Framework 4.8.1 がインストールされていることをレジストリの `Release=534296` で確認し、標準入力ファイルの選択ダイアログも使用しました。検証用のソースと入力ファイルは `test-work/hidemaru-mind/install-from-d-drive/` に置きました。
+
+1. 秀丸の **［マクロ登録…］** の自動起動で、展開先の `hidemaru-mind.mac` を **ファイルを開いた直後** と **保存直前と直後** に登録しました。秀丸を終了して開き直し、`diagnostics.src` を開くだけで語の色分けと未定義語の波線が表示されました。
+2. `diagnostics.src` を編集して **Ctrl+S** で保存すると、**診断一覧** に Language Server の診断と `[Mind 9]` 付きのコンパイラ診断が表示されました。どちらも未定義語のある3行目を示しました。
+3. `install-check.src` の6行目にある `挨拶し` から **定義へジャンプ** を選び、同じファイルの1行目にある `挨拶とは` に移動しました。
+4. **Mind 9 でビルドして実行** で `["導入 テスト"]` を入力し、ファイル選択ダイアログで `入力\標準入力.txt` を指定しました。アウトプット枠に `引数 = [導入 テスト]`、`入力 = [導入テストの標準入力]`、`[Mind 9] 終了コード 0` が表示されました。設定 JSON には引数と標準入力ファイルの相対パスが保存されました。
+5. 展開先の `hidemaru-mind-run-saved.mac` を **Ctrl+Shift+F12** に割り当てました。秀丸を終了して同じ `.src` を開き直し、キーを押すだけで、メニューや入力ダイアログを表示せずに、保存済みの引数と標準入力で実行できました。終了コードは `0` で、実行前後の設定 JSON の SHA-256 は一致しました。
+
 ## 実機での確認手順
 
 ### 配布 ZIP で標準入力の再選択を確認する
