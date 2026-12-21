@@ -595,6 +595,7 @@ function createMindLsp() {
 
     function start(path, saved) {
         var directory = hidemaru.getVar("$mindls_dir");
+        var hoverPopup = hidemaru.getVar("$mindls_hover_popup");
         var node = hidemaru.getVar("$mindls_node") || "node.exe";
         var script = hidemaru.getVar("$mindls_script") || directory + "\\..\\mind-language-server\\dist\\cli.js";
         var root = hidemaru.getVar("$mindls_root") || path.slice(0, path.lastIndexOf("\\") + 1);
@@ -683,6 +684,9 @@ function createMindLsp() {
                     }
                     watch(current);
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
+                    if (hoverPopup && current.supportsHover && isCurrent(current)) {
+                        startMouseHover(current, hoverPopup, directory);
+                    }
                 });
             } catch (error) {
                 fail(current, "Mind サーバーの起動に失敗しました。\r\n" + error.message);
@@ -697,6 +701,7 @@ function createMindLsp() {
             return;
         }
         sync(current);
+        if (current.mouseHover) updateMouseHover(current);
         current.timer = hidemaru.setTimeout(function () { watch(current); }, 300);
     }
 
@@ -901,13 +906,95 @@ function createMindLsp() {
             post("showDefinitionPreview");
             return;
         }
-        request(current, "textDocument/hover", {
-            textDocument: { uri: current.uri }, position: operation.position
-        }, function (result, error) {
+        requestHover(current, operation.position, function (result, error) {
             if (!isCurrent(current) || current.preview !== operation) return;
             operation.response = { result: result, error: error };
             post("showDefinitionPreview");
         });
+    }
+
+    function requestHover(current, position, callback) {
+        request(current, "textDocument/hover", { textDocument: { uri: current.uri }, position: position }, callback);
+    }
+
+    function startMouseHover(current, executable, directory) {
+        var child;
+        try {
+            child = hidemaru.runProcess(quoteWindowsArgument(executable) + " " + hidemaru.getCurrentWindowHandle(),
+                directory, "stdio", "utf8");
+        } catch (error) {
+            return;
+        }
+        if (!child || !child.processID) return;
+        var hover = { child: child };
+        current.mouseHover = hover;
+        child.stdOut.onReadLine(function (line) {
+            if (session !== current || current.mouseHover !== hover || !line) return;
+            line = line.replace(/\r?\n$/, "");
+            var point = /^(-?\d+) (-?\d+)$/.exec(line);
+            if (line === "retry") {
+                hover.target = null;
+                hover.range = null;
+            } else {
+                hover.point = point ? { x: Number(point[1]), y: Number(point[2]) } : null;
+            }
+            updateMouseHover(current);
+        });
+        child.onClose(function () {
+            if (current.mouseHover !== hover) return;
+            hidemaru.clearTimeout(hover.timer);
+            current.mouseHover = null;
+        });
+    }
+
+    function mouseHoverPosition(point) {
+        if (!point || hidemaru.isMacroExecuting()) return null;
+        var position = hidemaru.getCursorPosFromMousePos("wcs", point.x, point.y);
+        if (!position || position[0] < 1 || position[1] < 0) return null;
+        var line = hidemaru.getLineText(position[0]);
+        if (typeof line !== "string" || position[1] >= line.length || /\s/.test(line.charAt(position[1]))) return null;
+        return { line: position[0] - 1, character: position[1] };
+    }
+
+    function updateMouseHover(current) {
+        var hover = current.mouseHover;
+        var point = hover.point;
+        var position = mouseHoverPosition(point);
+        var count = hidemaru.getUpdateCount();
+        var target = hover.target;
+        if (target && position && count === target.updateCount && position.line === target.position.line &&
+            (hover.range ? position.character >= hover.range.start.character && position.character < hover.range.end.character :
+                position.character === target.position.character)) return;
+        if (hover.range) {
+            hover.child.stdIn.writeLine("hide");
+            hover.range = null;
+        }
+        if (hover.timer) hidemaru.clearTimeout(hover.timer);
+        hover.target = null;
+        if (!position) return;
+
+        target = { position: position, updateCount: count };
+        hover.target = target;
+        hover.timer = hidemaru.setTimeout(function () {
+            hover.timer = null;
+            if (current.mouseHover !== hover || hover.target !== target || hidemaru.getUpdateCount() !== count || !sync(current)) return;
+            requestHover(current, position, function (result, error) {
+                if (error || !result || !isCurrent(current) || current.mouseHover !== hover || hover.target !== target ||
+                    hidemaru.getUpdateCount() !== count) return;
+                var text = hoverText(result.contents);
+                if (!text || !hover.point) return;
+                hover.range = result.range || { start: position, end: { character: position.character + 1 } };
+                hover.child.stdIn.writeLine(hover.point.x + " " + hover.point.y + " " + encodeURIComponent(text));
+            });
+        }, 450);
+    }
+
+    function stopMouseHover(current) {
+        var hover = current.mouseHover;
+        if (!hover) return;
+        current.mouseHover = null;
+        if (hover.timer) hidemaru.clearTimeout(hover.timer);
+        if (hover.child.status === 0) hover.child.kill();
     }
 
     function isPreviewOrigin(operation) {
@@ -1129,6 +1216,7 @@ function createMindLsp() {
 
     function stop(current) {
         current.stopping = true;
+        stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         clearDiagnostics(current);
         colormarker({ layer: highlightLayer, clear: 1 });
@@ -1142,6 +1230,7 @@ function createMindLsp() {
     function dispose(current, terminate) {
         if (session !== current) return;
         session = null;
+        stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         hidemaru.clearTimeout(current.deadline);
         clearDiagnostics(current);
