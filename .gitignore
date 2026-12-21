@@ -34,3 +34,6 @@ fixtures/mind-samples/
 
 # 手元の確認用スクリプト
 fixtures/inf-corpus/_*.mts
+
+# 秀丸での実機確認用の展開物と作業ファイル
+/test-work/hidemaru-mind/

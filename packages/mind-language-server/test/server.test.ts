@@ -59,6 +59,25 @@ describe('Language Server（実プロセス）', () => {
     await fresh.dispose();
   }, 20_000);
 
+  it.each([false, true])('動的設定登録が利用できなくても文書を解析する (dynamicRegistration: %s)', async (dynamicRegistration) => {
+    const fresh = new LspClient(undefined, true);
+    try {
+      await fresh.initialize(undefined, { capabilities: { workspace: { didChangeConfiguration: { dynamicRegistration } } } });
+      if (dynamicRegistration) {
+        expect(await fresh.waitForNotification('client/registerCapability')).toMatchObject({
+          registrations: [{ method: 'workspace/didChangeConfiguration' }],
+        });
+      }
+      fresh.openDocument(URI, SOURCE);
+      expect(await fresh.waitForNotification('textDocument/publishDiagnostics')).toMatchObject({ uri: URI, version: 1 });
+      expect(fresh.pendingNotifications('client/registerCapability')).toBe(0);
+      expect(await fresh.request('textDocument/documentSymbol', { textDocument: { uri: URI } }))
+        .toEqual(expect.arrayContaining([expect.objectContaining({ name: 'メイン' })]));
+    } finally {
+      await fresh.dispose();
+    }
+  }, 20_000);
+
   it('診断を配信する（この入力ではエラー無し）', async () => {
     const params = (await client.waitForNotification('textDocument/publishDiagnostics')) as {
       uri: string;
@@ -339,7 +358,10 @@ describe('診断の配線（実プロセス）', () => {
 
       const client = new LspClient();
       try {
-        await client.initialize({ distribution: 'windows-9' }, { rootUri: pathToFileURL(root).href });
+        await client.initialize({ distribution: 'windows-9' }, {
+          rootUri: pathToFileURL(root).href,
+          capabilities: { workspace: { didChangeConfiguration: { dynamicRegistration: true } } },
+        });
         expect(await client.waitForNotification('client/registerCapability')).toMatchObject({
           registrations: [{ method: 'workspace/didChangeConfiguration', registerOptions: { section: 'mind' } }],
         });

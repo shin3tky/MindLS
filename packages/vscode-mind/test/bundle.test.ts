@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -67,4 +68,102 @@ describe.skipIf(!bundled)('配布用バンドル', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain('最終世代まで到達しました。');
   }, 15_000);
+
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('アウトプット枠用の実行で日本語の出力と終了コードを得る', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
+    const source = join(directory, 'hello.src');
+    const runFile = () => spawnSync(process.execPath, [join(DIST, 'windows-run.js'), '--file', source, 'file', mind9Home!], {
+      encoding: 'utf8', timeout: 10_000,
+    });
+    try {
+      writeFileSync(source, 'メインとは\r\n　「こんにちは」を　一行表示すること。\r\n');
+      const success = runFile();
+      expect(success.error).toBeUndefined();
+      expect(success.status, success.stderr).toBe(0);
+      expect(success.stdout).toContain('こんにちは');
+      expect(success.stdout).toContain('[Mind 9] 終了コード 0');
+
+      writeFileSync(source, 'メインとは\r\n　存在しない処理を実行すること。\r\n');
+      const failure = runFile();
+      expect(failure.error).toBeUndefined();
+      expect(failure.status).toBe(1);
+      expect(failure.stdout).toContain(`\n${source}(2): `);
+      expect(failure.stdout).toMatch(/未定義[^\r\n]*\r?\n\s*\[Mind 9\] 終了コード 1/);
+
+      const options = Buffer.from(JSON.stringify({ path: source, home: mind9Home, library: 'file', inputFile: '' })).toString('base64');
+      const taskFailure = spawnSync(process.execPath, [join(DIST, 'windows-run.js'), options], {
+        encoding: 'utf8', timeout: 10_000,
+      });
+      expect(taskFailure.status).toBe(1);
+      expect(taskFailure.stderr).toContain(`${source}:2: `);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 25_000);
+
+  it('秀丸の実行設定だけを変更・消去できる', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行設定 '));
+    const source = join(directory, 'settings.src');
+    const inputFile = '存在しない 入力.txt';
+    const args = ['日本語 引数 & %f', '引用"符', ''];
+    const sourceText = 'コンパイルできないソース。';
+    const save = (input: string, runtimeArgs: string[]) => spawnSync(process.execPath, [
+      join(DIST, 'windows-run.js'), '--save-options', source, input, ...runtimeArgs,
+    ], { encoding: 'utf8', timeout: 10_000 });
+    const settings = () => JSON.parse(readFileSync(source + '.hidemaru-mind.json', 'utf8').replace(/^\ufeff/, ''));
+    try {
+      writeFileSync(source, sourceText);
+      const changed = save(inputFile, args);
+      expect(changed.status, changed.stderr).toBe(0);
+      expect(changed.stdout.trim()).toBe('[Mind 9] 実行設定を保存しました。');
+      expect(settings()).toEqual({ arguments: args, inputFile });
+
+      const cleared = save('', []);
+      expect(cleared.status, cleared.stderr).toBe(0);
+      expect(settings()).toEqual({ arguments: [], inputFile: '' });
+      expect(readFileSync(source, 'utf8')).toBe(sourceText);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 25_000);
+
+  it.skipIf(process.platform !== 'win32' || !mind9Home)('秀丸向けの実行で引数と標準入力ファイルを渡して保存する', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mindls 実行 '));
+    const sourceDirectory = join(directory, 'source');
+    const source = join(sourceDirectory, 'echoargs.src');
+    const input = join(directory, '入力 データ.txt');
+    const args = ['日本語 引数 & %f', '引用"符', '', '末尾\\'];
+    const runFile = (inputFile: string, runtimeArgs: string[]) => spawnSync(process.execPath, [
+      join(DIST, 'windows-run.js'), '--remember-file', source, 'file', mind9Home!, inputFile, ...runtimeArgs,
+    ], { encoding: 'utf8', timeout: 10_000 });
+    const settings = () => JSON.parse(readFileSync(source + '.hidemaru-mind.json', 'utf8').replace(/^\ufeff/, ''));
+    try {
+      mkdirSync(sourceDirectory);
+      writeFileSync(source, [
+        'メインとは',
+        '　　値は　文字列',
+        '　起動引数個数を　回数指定し',
+        '　　回数の　起動引数を　値に　入れ',
+        '　　「引数 = [」を　表示し　値を　表示し　「]」を　一行表示し',
+        '　繰り返し',
+        '　文字列入力し　値に　入れ',
+        '　「入力 = [」を　表示し　値を　表示し　「]」を　一行表示すること。',
+        '',
+      ].join('\r\n'));
+      writeFileSync(input, '標準入力の日本語\r\n');
+      const result = runFile(input, args);
+      expect(result.error).toBeUndefined();
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout.replaceAll('\r\n', '\n')).toContain([
+        '引数 = [日本語 引数 & %f]', '引数 = [引用"符]', '引数 = []', '引数 = [末尾\\]', '入力 = [標準入力の日本語]',
+      ].join('\n'));
+      expect(settings()).toEqual({ arguments: args, inputFile: input });
+
+      const cleared = runFile('', []);
+      expect(cleared.status, cleared.stderr).toBe(0);
+      expect(settings()).toEqual({ arguments: [], inputFile: '' });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, 25_000);
 });

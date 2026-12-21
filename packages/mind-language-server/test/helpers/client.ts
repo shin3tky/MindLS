@@ -27,7 +27,7 @@ export class LspClient {
   private nextId = 1;
 
   /** @param server 起動する実体。既定は開発中の dist/cli.js（バンドルの検証では差し替える） */
-  constructor(server: string = SERVER) {
+  constructor(server: string = SERVER, private readonly rejectServerRequests = false) {
     this.child = spawn(process.execPath, [server, '--stdio'], { stdio: 'pipe' });
     this.closed = new Promise((resolveClose) => { this.child.once('close', () => resolveClose()); });
     this.child.stdout.on('data', (chunk: Buffer) => { this.onData(chunk); });
@@ -53,14 +53,17 @@ export class LspClient {
       const body = this.buffer.subarray(start, start + length).toString('utf8');
       this.buffer = this.buffer.subarray(start + length);
 
-      const msg = JSON.parse(body) as { id?: number; result?: unknown; error?: { message: string }; method?: string; params?: unknown };
-      if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
+      const msg = JSON.parse(body) as { id?: number | string; result?: unknown; error?: { message: string }; method?: string; params?: unknown };
+      if (typeof msg.method === 'string') {
+        if (this.rejectServerRequests && msg.id !== undefined) {
+          this.write({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } });
+        }
+        this.notifications.push({ method: msg.method, params: msg.params });
+      } else if (typeof msg.id === 'number' && this.pending.has(msg.id)) {
         const p = this.pending.get(msg.id)!;
         this.pending.delete(msg.id);
         if (msg.error !== undefined) p.reject(new Error(msg.error.message));
         else p.resolve(msg.result);
-      } else if (typeof msg.method === 'string') {
-        this.notifications.push({ method: msg.method, params: msg.params });
       }
     }
   }

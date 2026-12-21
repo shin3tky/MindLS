@@ -232,6 +232,10 @@ node tools/extract-samples.ts
 
 ## 配布とリリース
 
+### 秀丸エディタ用の ZIP を作る
+
+`npm run package:hidemaru` で秀丸エディタ向けの ZIP を作成できます。利用者向け文書とビルド手順は [hidemaru-mind](packages/hidemaru-mind/README.md) にあります。
+
 ### VSIX を作る
 
 ```sh
