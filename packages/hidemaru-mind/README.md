@@ -2,6 +2,10 @@
 
 秀丸エディタで Mind の診断・色分け・定義ジャンプ・名前の変更を使う拡張です。Windows 版 Mind 9 で `.src` の保存時検査や、ビルド・実行もできます。
 
+## ダウンロードと導入
+
+公開版 0.1.1 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.1.1.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.1.1/hidemaru-mind-0.1.1.zip)
+
 ## 文書
 
 - [README.txt](README.txt) は、最初の起動と編集・実行機能の案内です。
