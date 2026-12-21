@@ -9,7 +9,7 @@ if (mindLspAction === "run-saved") {
 } else if (mindLspAction === "resume-input") {
     mindLsp.resumeMissingInput();
 } else {
-    mindLsp.run();
+    mindLsp.run(mindLspAction);
 }
 
 function createMindLsp() {
@@ -33,10 +33,11 @@ function createMindLsp() {
     var dialog = "";
     var pendingInputMenu;
 
-    function run() {
+    function run(action) {
         var event = editor.event();
         var saved = event === 3 && editor.geteventparam(0) === 1;
         if (event !== 0 && event !== 1 && !saved) return;
+        var preview = event === 0 && action === "preview-definition";
         var path = hidemaru.getFileFullPath();
         if (!path || !/\.(src|mnd)$/i.test(path)) {
             if (event === 0) editor.message("保存済みの Mind ファイル (.src / .mnd) を開いてください。");
@@ -51,9 +52,10 @@ function createMindLsp() {
             start(path, saved);
         } else if (saved) {
             syncSaved(path);
-        } else if (event === 0) {
+        } else if (event === 0 && !preview) {
             showMenu(session);
         }
+        if (preview && session) previewDefinition(session);
     }
 
     function showMenu(current) {
@@ -680,6 +682,7 @@ function createMindLsp() {
                         current.libraryBit = modifierBit(semantic.legend, "defaultLibrary");
                     }
                     watch(current);
+                    if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
                 });
             } catch (error) {
                 fail(current, "Mind サーバーの起動に失敗しました。\r\n" + error.message);
@@ -875,19 +878,41 @@ function createMindLsp() {
     }
 
     function previewDefinition(current) {
-        if (!sync(current)) return;
-        var operation = {
-            version: current.version,
+        if (current.stopping) {
+            editor.message("Mind サーバーを停止しています。");
+            return;
+        }
+        current.preview = {
+            updateCount: hidemaru.getUpdateCount(),
             position: { line: editor.lineno() - 1, character: editor.column_wcs() }
         };
-        current.preview = operation;
+        if (current.ready) requestDefinitionPreview(current);
+    }
+
+    function requestDefinitionPreview(current) {
+        var operation = current.preview;
+        if (!isPreviewOrigin(operation)) {
+            current.preview = null;
+            return;
+        }
+        if (!sync(current)) return;
+        if (!current.supportsHover) {
+            operation.response = { error: { message: "接続中の Mind サーバーは定義プレビューに対応していません。" } };
+            post("showDefinitionPreview");
+            return;
+        }
         request(current, "textDocument/hover", {
             textDocument: { uri: current.uri }, position: operation.position
         }, function (result, error) {
-            if (!isCurrent(current) || current.preview !== operation || operation.version !== current.version) return;
+            if (!isCurrent(current) || current.preview !== operation) return;
             operation.response = { result: result, error: error };
             post("showDefinitionPreview");
         });
+    }
+
+    function isPreviewOrigin(operation) {
+        return hidemaru.getUpdateCount() === operation.updateCount &&
+            editor.lineno() - 1 === operation.position.line && editor.column_wcs() === operation.position.character;
     }
 
     function showDefinitionPreview() {
@@ -895,8 +920,7 @@ function createMindLsp() {
         var operation = current && current.preview;
         if (!operation || !operation.response) return;
         current.preview = null;
-        if (!isCurrent(current) || operation.version !== current.version ||
-            editor.lineno() - 1 !== operation.position.line || editor.column_wcs() !== operation.position.character) return;
+        if (!isCurrent(current) || !isPreviewOrigin(operation)) return;
         var response = operation.response;
         if (response.error) {
             editor.message(response.error.message);
