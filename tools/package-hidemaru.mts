@@ -19,6 +19,8 @@ const documents = ['README.txt', 'INSTALL.txt', 'CHANGELOG.txt'].map((name) => (
   name,
   text: readFileSync(join(macro, name), 'utf8').replace(/^\uFEFF/, ''),
 }));
+const iniName = 'hidemaru-mind.ini';
+const ini = readFileSync(join(macro, iniName), 'utf8').replace(/^\uFEFF/, '');
 const changelog = documents.find(({ name }) => name === 'CHANGELOG.txt');
 const latestVersion = /^\[(\d+\.\d+\.\d+)\][ \t]*\r?$/m.exec(changelog?.text ?? '')?.[1];
 if (latestVersion !== version) {
@@ -87,6 +89,8 @@ try {
     // 配布先の Windows エディターで文字コードを判別できるようにする。
     zip.addBuffer(Buffer.from('\uFEFF' + text.replace(/\r?\n/g, '\r\n'), 'utf8'), name);
   }
+  // 秀丸の Unicode INI 読み込みで、日本語のパスを追記できるようにする。
+  zip.addBuffer(Buffer.from('\uFEFF' + ini.replace(/\r?\n/g, '\r\n'), 'utf16le'), iniName);
   zip.addBuffer(Buffer.from(`${version}\r\n`, 'ascii'), 'VERSION.txt');
   for (const [name, path] of entries) zip.addFile(path, name);
   const temporaryZip = join(staging, filename);

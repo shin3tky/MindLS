@@ -36,7 +36,7 @@ npm ci
 npm run package:hidemaru
 ```
 
-配布用の `dist/hidemaru-mind-<バージョン>.zip` と、同じ内容の `dist/hidemaru-mind.zip` が生成されます。ZIP には定義プレビュー用を含む各マクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、`hidemaru-mind-file-picker.exe`、`hidemaru-mind-hover-popup.exe`、辞書、ライセンス、利用者向け文書と `VERSION.txt` が入ります。
+配布用の `dist/hidemaru-mind-<バージョン>.zip` と、同じ内容の `dist/hidemaru-mind.zip` が生成されます。ZIP には定義プレビュー用を含む各マクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、`hidemaru-mind-file-picker.exe`、`hidemaru-mind-hover-popup.exe`、辞書、ライセンス、利用者向け文書、`VERSION.txt`、既定値入りの `hidemaru-mind.ini` が入ります。
 
 チェックアウト内で直接試すには、`npm run build` の後に `packages/hidemaru-mind/hidemaru-mind.mac` を選びます。隣に `mind-language-server.cjs` がない場合、既定で `packages/mind-language-server/dist/cli.js` を起動します。ファイル選択ダイアログやマウス Hover を使う場合は、対応する `.exe` を ZIP から取り出してマクロと同じフォルダーに置きます。
 
