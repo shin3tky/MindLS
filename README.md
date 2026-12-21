@@ -5,6 +5,8 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）の Language Server と VS Code 拡張です。構文ハイライト、補完、定義への移動、参照の検索、リネーム、診断を提供します。
 
+Windows の秀丸エディタ向けには、同じ Language Server に接続するクライアントがあります。[hidemaru-mind の導入と使い方](packages/hidemaru-mind/README.md)
+
 0.3.1 では、Windows 上のネイティブな Mind 9 で、保存時のコンパイルチェックとビルド・実行ができるようになりました。macOS と Linux では Mind-Docker の Mind 8 for Linux を使います。[0.3.1 の変更履歴](CHANGELOG.md#031---2026-12-15)
 
 ## VS Code で使う
@@ -238,7 +240,7 @@ node tools/extract-samples.ts
 
 公開版 0.1.1 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.1.1.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.1.1/hidemaru-mind-0.1.1.zip)
 
-`npm run package:hidemaru` で秀丸エディタ向けの ZIP を作成できます。利用者向け文書とビルド手順は [hidemaru-mind](packages/hidemaru-mind/README.md) にあります。
+次期版では、処理単語の定義行とスタック仕様をマウス Hover、操作メニュー、ショートカットから確認できます。試す場合は `npm run package:hidemaru` でソースから ZIP を作成してください。[定義プレビューの使い方と ZIP の作成手順](packages/hidemaru-mind/README.md)
 
 ### VSIX を作る
 

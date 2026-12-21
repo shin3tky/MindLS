@@ -215,14 +215,14 @@ style: |
 <div class="cols">
 <div>
 
-エディタに依存しているのは **`vscode-mind` だけ** です。
+エディタごとの操作はクライアント層で扱います。
 
 * **`@mindls/core`**
   単語の正規化、字句解析、構文解析、シンボルテーブル、診断、リネーム、Semantic Tokens
 * **`@mindls/language-server`**
   標準入出力（stdio）で通信する Language Server 本体
-* **`vscode-mind`**
-  VS Code 拡張機能、構文ハイライト、Language Client の起動と設定
+* **`vscode-mind` と `hidemaru-mind`**
+  VS Code 拡張機能と秀丸用マクロ。秀丸でも定義プレビューと Hover を利用可能
 
 </div>
 <div>
@@ -238,8 +238,8 @@ style: |
 </div>
 
 <div class="layer layer-vscode">
-  <strong>vscode-mind</strong> <span class="badge">VS Code 依存</span>
-  <div class="layer-label">拡張機能 / 構文ハイライト / Client 起動</div>
+  <strong>vscode-mind / hidemaru-mind</strong> <span class="badge">クライアント</span>
+  <div class="layer-label">VS Code 拡張機能 / 秀丸エディタ用マクロ</div>
 </div>
 
 </div>
