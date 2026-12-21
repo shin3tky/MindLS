@@ -41,6 +41,17 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 3. 秀丸を開き直して `test-work/hidemaru-mind/install-from-d-drive/diagnostics.src` を開きました。手動でマクロを実行せずに Language Server が起動し、語の色分けと未定義語の波線が表示されました。**Ctrl+Shift+F11** を押すと、**［マクロ実行…］** を開かずに Mind の操作メニューが表示されました。
 4. 同じ検証フォルダーの `install-check.src` を開き、**Ctrl+Shift+F12** だけでビルド・実行しました。メニューや入力ダイアログを表示せずに、引き継いだ `引数 = [導入 テスト]` と `入力 = [導入テストの標準入力]` がアウトプット枠に表示され、Mind 9.03 で `[Mind 9] 終了コード 0` を確認しました。
 
+## 公開版 0.2.0 への更新
+
+GitHub Releases から公開済みの `hidemaru-mind-0.2.0.zip` をダウンロードし、SHA-256 `a02323b49630251d27eb9527878397b2da8d4f6996985af08684be03f5b273bf` が公開アセットの値と一致することを確認しました。[hidemaru-mind 0.2.0 のリリース](https://github.com/shin3tky/MindLS/releases/tag/hidemaru-mind-v0.2.0)
+
+1. 秀丸を閉じた状態で `D:\hidemaru-mind` の 0.1.1 を `test-work/hidemaru-mind/public-update-0.2.0/installation-before-update/` にバックアップし、同じ導入先を 0.2.0 に更新しました。導入先の `VERSION.txt` は `0.2.0` で、更新した配布ファイル28点の SHA-256 は展開した ZIP 内のファイルと一致しました。
+2. 既存の `hidemaru-mind.ini` を引き継ぎました。検証用 `install-check.src` の実行設定 JSON も引き継ぎ、更新前と実行確認後で INI と JSON の SHA-256 がそれぞれ一致しました。
+3. 導入先の `hidemaru-mind-preview-definition.mac` を空いていたマクロ3に登録し、**Ctrl+Shift+F9** を割り当てました。その後、秀丸を終了して開き直し、`examples/hanoi.src` のコピー `hover-check.src` を開きました。手動でマクロを実行せずに Language Server が起動し、語の色分けが表示されました。
+4. `カーソルを置く` の呼び出しにマウスを置くと、25行目の定義行とスタック仕様 `行、列 → ・` が Hover に表示されました。編集カーソルは `1:1` のままで、マウスを余白に移すとポップアップが閉じました。
+5. 同じ呼び出しに編集カーソルを置き、**Ctrl+Shift+F9** を押すと、定義行と同じスタック仕様が直接ダイアログに表示されました。ダイアログを閉じた後もカーソル位置は `33:27` でした。既存の **Ctrl+Shift+F11** では、**［マクロ実行…］** を経由せずに Mind の操作メニューが開きました。
+6. `test-work/hidemaru-mind/install-from-d-drive/install-check.src` を開き、既存の **Ctrl+Shift+F12** を押しました。メニューや入力ダイアログを表示せずに Mind 9.03 でビルド・実行されました。アウトプット枠に `引数 = [導入 テスト]`、`入力 = [導入テストの標準入力]`、`[Mind 9] 終了コード 0` が表示され、引き継いだ設定で正常に実行できました。
+
 ## 定義プレビューの確認
 
 `npm run package:hidemaru` で作った検証用 ZIP を `test-work/hidemaru-mind/hover-preview/package/` に展開しました。秀丸 9.6.0.99 で、展開先の `hidemaru-mind.mac` をファイルを開いた直後の自動起動と **Ctrl+Shift+F11** に一時登録し、Node.js 26.15.1 で同梱の Language Server を起動しました。検証には `examples/hello.src` のコピーを使いました。
