@@ -5,8 +5,20 @@ hidemaru-mind  インストール手順
 ----------
 ・Windows と秀丸エディタ 9.30 以降
 ・Node.js 26.15.1 以上（26 系を推奨）
-・.NET Framework 4.x（標準入力のファイル選択・パス入力ダイアログに使用）
+・.NET Framework 4.x（標準入力のファイル選択・パス入力に使用）
+  動作確認済みのバージョンは 4.8.1 です。
 ・Windows 版 Mind 9（保存時のコンパイラ診断やビルド・実行を使う場合）
+
+入手先
+------
+Node.js 26.15.1 公式ダウンロード
+  https://nodejs.org/ja/download/archive/v26.15.1
+  Windows 用の、PC のアーキテクチャに合ったインストーラー（.msi）を選びます。
+
+.NET Framework 4.8.1 公式ダウンロード
+  https://dotnet.microsoft.com/ja-jp/download/dotnet-framework/net481
+  未導入の場合は、Microsoft のページで「ランタイム」を選びます。
+  Windows に 4.8.1 が入っている場合はそのまま使えます。
 
 インストールと動作確認
 ----------------------
