@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { createWriteStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
@@ -9,7 +9,24 @@ import { buildWorkspace, bundleLanguageServer, bundleWindowsRunner, repoRoot } f
 
 const out = join(repoRoot, 'dist');
 const macro = join(repoRoot, 'packages', 'hidemaru-mind');
-const filename = 'hidemaru-mind.zip';
+const versionFile = join(macro, 'VERSION.txt');
+const version = readFileSync(versionFile, 'utf8').trim();
+if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) {
+  throw new Error('packages/hidemaru-mind/VERSION.txt には major.minor.patch 形式のバージョンを1つ書いてください。');
+}
+
+const documents = ['README.txt', 'INSTALL.txt', 'CHANGELOG.txt'].map((name) => ({
+  name,
+  text: readFileSync(join(macro, name), 'utf8').replace(/^\uFEFF/, ''),
+}));
+const changelog = documents.find(({ name }) => name === 'CHANGELOG.txt');
+const latestVersion = /^\[(\d+\.\d+\.\d+)\][ \t]*\r?$/m.exec(changelog?.text ?? '')?.[1];
+if (latestVersion !== version) {
+  throw new Error('hidemaru-mind の CHANGELOG.txt の最新バージョンを VERSION.txt とそろえてください。');
+}
+
+const filename = `hidemaru-mind-${version}.zip`;
+const legacyFilename = 'hidemaru-mind.zip';
 const picker = 'hidemaru-mind-file-picker.exe';
 const csharpCompiler = process.platform === 'win32'
   ? join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
@@ -61,18 +78,22 @@ try {
 
   const zip = new yazl.ZipFile();
   zip.on('error', (error) => zip.outputStream.destroy(error));
-  for (const name of ['README.txt', 'INSTALL.txt', 'CHANGELOG.txt']) {
+  for (const { name, text } of documents) {
     // 配布先の Windows エディターで文字コードを判別できるようにする。
-    const content = readFileSync(join(macro, name), 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n/g, '\r\n');
-    zip.addBuffer(Buffer.from('\uFEFF' + content, 'utf8'), name);
+    zip.addBuffer(Buffer.from('\uFEFF' + text.replace(/\r?\n/g, '\r\n'), 'utf8'), name);
   }
+  zip.addBuffer(Buffer.from(`${version}\r\n`, 'ascii'), 'VERSION.txt');
   for (const [name, path] of entries) zip.addFile(path, name);
   const temporaryZip = join(staging, filename);
   const written = pipeline(zip.outputStream, createWriteStream(temporaryZip));
   zip.end();
   await written;
+  const temporaryAlias = join(staging, legacyFilename);
+  copyFileSync(temporaryZip, temporaryAlias);
   renameSync(temporaryZip, join(out, filename));
+  renameSync(temporaryAlias, join(out, legacyFilename));
   console.log(`Created dist/${filename}`);
+  console.log(`Created dist/${legacyFilename} (same archive)`);
 } finally {
   rmSync(staging, { recursive: true, force: true });
 }

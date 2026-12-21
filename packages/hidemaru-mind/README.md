@@ -18,8 +18,15 @@ npm ci
 npm run package:hidemaru
 ```
 
-`dist/hidemaru-mind.zip` に、マクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、ダイアログ用の `hidemaru-mind-file-picker.exe`、辞書、ライセンスと3つの利用者向け文書が入ります。
+配布用の `dist/hidemaru-mind-<バージョン>.zip` と、同じ内容の `dist/hidemaru-mind.zip` が生成されます。ZIP にはマクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、ダイアログ用の `hidemaru-mind-file-picker.exe`、辞書、ライセンス、利用者向け文書と `VERSION.txt` が入ります。
 
 チェックアウト内で直接試すには、`npm run build` の後に `packages/hidemaru-mind/hidemaru-mind.mac` を選びます。隣に `mind-language-server.cjs` がない場合、既定で `packages/mind-language-server/dist/cli.js` を起動します。同梱のダイアログを使うには、ZIP から `hidemaru-mind-file-picker.exe` を取り出し、マクロと同じフォルダーに置きます。
+
+## バージョンの更新
+
+1. [VERSION.txt](VERSION.txt) の `major.minor.patch` を更新します。秀丸向けの版は VS Code 拡張の版とは独立して管理します。
+2. [CHANGELOG.txt](CHANGELOG.txt) の先頭のリリース見出しを、`[0.1.0]` のように同じバージョンにし、変更内容を記録します。バージョンが一致しない場合は ZIP の作成が止まります。
+3. ZIP を作成し、バージョン付きの ZIP を展開して文書と `VERSION.txt` を確認します。秀丸での動作確認には [TESTING.md](TESTING.md) を使います。
+4. リリースにタグを付ける場合は `hidemaru-mind-v0.1.0` の形式を使い、バージョン付きの ZIP を配布します。
 
 秀丸の stdio API とカラーマーカーの実装は、サイトー企画のサンプルを参照しています。[サイトー企画の LSP 用マクロサンプル](https://hide.maruo.co.jp/lib/macro/lspclientsample002.html)

@@ -106,5 +106,6 @@ Mind 9 でビルドして実行する
 --------
 INSTALL.txt    インストール、オプション設定、更新・アンインストール
 CHANGELOG.txt  バージョンごとの変更点
+VERSION.txt    この ZIP のバージョン
 LICENSE        配布のライセンス
 licenses       同梱ライブラリのライセンス
