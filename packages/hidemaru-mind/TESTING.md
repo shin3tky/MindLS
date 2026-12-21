@@ -32,6 +32,15 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 2. 検証用の秀丸ウィンドウを閉じて開き直し、`test-work/hidemaru-mind/install-from-d-drive/install-check.src` を開きました。**Ctrl+Shift+F11** を押すと、**［マクロ実行…］** を経由せずに Mind の操作メニューが開きました。
 3. **Esc** で操作メニューを閉じ、**Ctrl+Shift+F12** を押しました。入力ダイアログを表示せずにビルド・実行され、アウトプット枠に `引数 = [導入 テスト]`、`入力 = [導入テストの標準入力]`、`[Mind 9] 終了コード 0` が表示されました。
 
+## 公開版 0.1.1 への更新
+
+公開後の GitHub Releases から `hidemaru-mind-0.1.1.zip` をダウンロードしました。ZIP の SHA-256 は `c3c6d1bab72bf72cf00579ec13415c1d888afc3dca7102ce7212645ad5b501ab` で、公開前に確認した値と一致しました。[hidemaru-mind 0.1.1 のリリース](https://github.com/shin3tky/MindLS/releases/tag/hidemaru-mind-v0.1.1)
+
+1. 秀丸を閉じた状態で `D:\hidemaru-mind` の 0.1.0 を `test-work/hidemaru-mind/upgrade-to-0.1.1/backup-0.1.0/` に退避し、同じ導入先を 0.1.1 に更新しました。導入先の `VERSION.txt` が `0.1.1` になり、配布ファイル26点が ZIP と一致することを確認しました。
+2. 既存の `hidemaru-mind.ini` とソースごとの実行設定 JSON 3点を引き継ぎました。更新前とショートカットでの実行後を比較し、4ファイルの SHA-256 がそれぞれ一致しました。
+3. 秀丸を開き直して `test-work/hidemaru-mind/install-from-d-drive/diagnostics.src` を開きました。手動でマクロを実行せずに Language Server が起動し、語の色分けと未定義語の波線が表示されました。**Ctrl+Shift+F11** を押すと、**［マクロ実行…］** を開かずに Mind の操作メニューが表示されました。
+4. 同じ検証フォルダーの `install-check.src` を開き、**Ctrl+Shift+F12** だけでビルド・実行しました。メニューや入力ダイアログを表示せずに、引き継いだ `引数 = [導入 テスト]` と `入力 = [導入テストの標準入力]` がアウトプット枠に表示され、Mind 9.03 で `[Mind 9] 終了コード 0` を確認しました。
+
 ## 実機での確認手順
 
 ### 配布 ZIP で標準入力の再選択を確認する
