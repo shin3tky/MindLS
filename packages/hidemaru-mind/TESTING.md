@@ -1,6 +1,6 @@
 # hidemaru-mind の動作確認記録
 
-配布 ZIP を展開し、Windows 上の秀丸エディタと Mind 9 で確認した手順と期待結果を記録します。利用者向けの操作説明は [README](README.md) から参照できます。
+配布 ZIP を展開し、Windows 上の秀丸エディタと Mind 9 で確認した手順と期待結果を記録します。利用者向けの操作説明は [README.txt](README.txt) を参照してください。
 
 ## 実機での確認手順
 

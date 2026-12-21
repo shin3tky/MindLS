@@ -32,7 +32,7 @@ try {
   const server = await bundleLanguageServer(staging, 'mind-language-server.cjs');
   const runner = await bundleWindowsRunner(staging, 'windows-run.cjs');
   const entries = new Map<string, string>();
-  for (const name of ['hidemaru-mind.mac', 'hidemaru-mind-run-saved.mac', 'hidemaru-mind.js', 'README.md']) {
+  for (const name of ['hidemaru-mind.mac', 'hidemaru-mind-run-saved.mac', 'hidemaru-mind.js']) {
     entries.set(name, join(macro, name));
   }
   entries.set('LICENSE', join(repoRoot, 'LICENSE'));
@@ -61,6 +61,11 @@ try {
 
   const zip = new yazl.ZipFile();
   zip.on('error', (error) => zip.outputStream.destroy(error));
+  for (const name of ['README.txt', 'INSTALL.txt', 'CHANGELOG.txt']) {
+    // 配布先の Windows エディターで文字コードを判別できるようにする。
+    const content = readFileSync(join(macro, name), 'utf8').replace(/^\uFEFF/, '').replace(/\r?\n/g, '\r\n');
+    zip.addBuffer(Buffer.from('\uFEFF' + content, 'utf8'), name);
+  }
   for (const [name, path] of entries) zip.addFile(path, name);
   const temporaryZip = join(staging, filename);
   const written = pipeline(zip.outputStream, createWriteStream(temporaryZip));
