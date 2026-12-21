@@ -63,6 +63,10 @@ function createMindLsp() {
         }
         var labels = ["定義へジャンプ(&D)"];
         var actions = [definition];
+        if (current.supportsHover) {
+            labels.push("定義をプレビュー(&P)");
+            actions.push(previewDefinition);
+        }
         if (current.preparesRename) {
             labels.push("名前の変更・置換(&R)");
             actions.push(rename);
@@ -646,6 +650,7 @@ function createMindLsp() {
                     capabilities: {
                         general: { positionEncodings: ["utf-16"] },
                         textDocument: {
+                            hover: { contentFormat: ["markdown", "plaintext"] },
                             rename: { prepareSupport: true },
                             synchronization: { didSave: true },
                             publishDiagnostics: { versionSupport: true },
@@ -666,6 +671,7 @@ function createMindLsp() {
                     hidemaru.clearTimeout(current.deadline);
                     notify(current, "initialized", {});
                     current.ready = true;
+                    current.supportsHover = !!result.capabilities.hoverProvider;
                     current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
                     current.preparesRename = !!(result.capabilities.renameProvider && result.capabilities.renameProvider.prepareProvider);
                     var semantic = result.capabilities.semanticTokensProvider;
@@ -866,6 +872,64 @@ function createMindLsp() {
         var target = jump.location.range.start;
         editor.savebacktagjump();
         editor.moveto_wcs(target.character, target.line + 1);
+    }
+
+    function previewDefinition(current) {
+        if (!sync(current)) return;
+        var operation = {
+            version: current.version,
+            position: { line: editor.lineno() - 1, character: editor.column_wcs() }
+        };
+        current.preview = operation;
+        request(current, "textDocument/hover", {
+            textDocument: { uri: current.uri }, position: operation.position
+        }, function (result, error) {
+            if (!isCurrent(current) || current.preview !== operation || operation.version !== current.version) return;
+            operation.response = { result: result, error: error };
+            post("showDefinitionPreview");
+        });
+    }
+
+    function showDefinitionPreview() {
+        var current = session;
+        var operation = current && current.preview;
+        if (!operation || !operation.response) return;
+        current.preview = null;
+        if (!isCurrent(current) || operation.version !== current.version ||
+            editor.lineno() - 1 !== operation.position.line || editor.column_wcs() !== operation.position.character) return;
+        var response = operation.response;
+        if (response.error) {
+            editor.message(response.error.message);
+            return;
+        }
+        var text = response.result && hoverText(response.result.contents);
+        editor.message(text ? text.replace(/\r?\n/g, "\r\n") : "この位置の単語の定義情報が見つかりませんでした。");
+    }
+
+    function hoverText(contents) {
+        if (!contents) return "";
+        if (contents instanceof Array) {
+            var parts = [];
+            for (var j = 0; j < contents.length; j++) parts.push(hoverText(contents[j]));
+            return parts.join("\n\n");
+        }
+        if (contents.kind === "plaintext" || contents.language) return contents.value;
+        var markdown = typeof contents === "string" ? contents : contents.value;
+        if (!markdown) return "";
+        var lines = markdown.split(/\r?\n/);
+        var text = [];
+        var inCode = false;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (inCode ? /^```[ \t]*$/.test(line) : /^```[\w-]*[ \t]*$/.test(line)) {
+                inCode = !inCode;
+                continue;
+            }
+            // スタック仕様と定義行のコードブロック内は、ソースの表記を保つ。
+            text.push(inCode ? line : line.replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g,
+                function (match, bold, italic, code) { return bold || italic || code; }));
+        }
+        return text.join("\n");
     }
 
     function rename(current) {
@@ -1095,7 +1159,8 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
+        applyJump: applyJump, showDefinitionPreview: showDefinitionPreview,
+        promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
 }
