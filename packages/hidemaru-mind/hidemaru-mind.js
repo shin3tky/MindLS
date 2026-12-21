@@ -9,7 +9,7 @@ if (mindLspAction === "run-saved") {
 } else if (mindLspAction === "resume-input") {
     mindLsp.resumeMissingInput();
 } else {
-    mindLsp.run();
+    mindLsp.run(mindLspAction);
 }
 
 function createMindLsp() {
@@ -32,11 +32,13 @@ function createMindLsp() {
     var pausedPath = "";
     var dialog = "";
     var pendingInputMenu;
+    var mouseHoverEscapeCallback;
 
-    function run() {
+    function run(action) {
         var event = editor.event();
         var saved = event === 3 && editor.geteventparam(0) === 1;
         if (event !== 0 && event !== 1 && !saved) return;
+        var preview = event === 0 && action === "preview-definition";
         var path = hidemaru.getFileFullPath();
         if (!path || !/\.(src|mnd)$/i.test(path)) {
             if (event === 0) editor.message("保存済みの Mind ファイル (.src / .mnd) を開いてください。");
@@ -51,9 +53,10 @@ function createMindLsp() {
             start(path, saved);
         } else if (saved) {
             syncSaved(path);
-        } else if (event === 0) {
+        } else if (event === 0 && !preview) {
             showMenu(session);
         }
+        if (preview && session) previewDefinition(session);
     }
 
     function showMenu(current) {
@@ -63,6 +66,10 @@ function createMindLsp() {
         }
         var labels = ["定義へジャンプ(&D)"];
         var actions = [definition];
+        if (current.supportsHover) {
+            labels.push("定義をプレビュー(&P)");
+            actions.push(previewDefinition);
+        }
         if (current.preparesRename) {
             labels.push("名前の変更・置換(&R)");
             actions.push(rename);
@@ -589,6 +596,7 @@ function createMindLsp() {
 
     function start(path, saved) {
         var directory = hidemaru.getVar("$mindls_dir");
+        var hoverPopup = hidemaru.getVar("$mindls_hover_popup");
         var node = hidemaru.getVar("$mindls_node") || "node.exe";
         var script = hidemaru.getVar("$mindls_script") || directory + "\\..\\mind-language-server\\dist\\cli.js";
         var root = hidemaru.getVar("$mindls_root") || path.slice(0, path.lastIndexOf("\\") + 1);
@@ -646,6 +654,7 @@ function createMindLsp() {
                     capabilities: {
                         general: { positionEncodings: ["utf-16"] },
                         textDocument: {
+                            hover: { contentFormat: ["markdown", "plaintext"] },
                             rename: { prepareSupport: true },
                             synchronization: { didSave: true },
                             publishDiagnostics: { versionSupport: true },
@@ -666,6 +675,7 @@ function createMindLsp() {
                     hidemaru.clearTimeout(current.deadline);
                     notify(current, "initialized", {});
                     current.ready = true;
+                    current.supportsHover = !!result.capabilities.hoverProvider;
                     current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
                     current.preparesRename = !!(result.capabilities.renameProvider && result.capabilities.renameProvider.prepareProvider);
                     var semantic = result.capabilities.semanticTokensProvider;
@@ -674,6 +684,10 @@ function createMindLsp() {
                         current.libraryBit = modifierBit(semantic.legend, "defaultLibrary");
                     }
                     watch(current);
+                    if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
+                    if (hoverPopup && current.supportsHover && isCurrent(current)) {
+                        startMouseHover(current, hoverPopup, directory);
+                    }
                 });
             } catch (error) {
                 fail(current, "Mind サーバーの起動に失敗しました。\r\n" + error.message);
@@ -688,6 +702,7 @@ function createMindLsp() {
             return;
         }
         sync(current);
+        if (current.mouseHover) updateMouseHover(current);
         current.timer = hidemaru.setTimeout(function () { watch(current); }, 300);
     }
 
@@ -868,6 +883,237 @@ function createMindLsp() {
         editor.moveto_wcs(target.character, target.line + 1);
     }
 
+    function previewDefinition(current) {
+        if (current.stopping) {
+            editor.message("Mind サーバーを停止しています。");
+            return;
+        }
+        current.preview = {
+            updateCount: hidemaru.getUpdateCount(),
+            position: { line: editor.lineno() - 1, character: editor.column_wcs() }
+        };
+        if (current.ready) requestDefinitionPreview(current);
+    }
+
+    function requestDefinitionPreview(current) {
+        var operation = current.preview;
+        if (!isPreviewOrigin(operation)) {
+            current.preview = null;
+            return;
+        }
+        if (!sync(current)) return;
+        if (!current.supportsHover) {
+            operation.response = { error: { message: "接続中の Mind サーバーは定義プレビューに対応していません。" } };
+            post("showDefinitionPreview");
+            return;
+        }
+        requestHover(current, operation.position, function (result, error) {
+            if (!isCurrent(current) || current.preview !== operation) return;
+            operation.response = { result: result, error: error };
+            post("showDefinitionPreview");
+        });
+    }
+
+    function requestHover(current, position, callback) {
+        request(current, "textDocument/hover", { textDocument: { uri: current.uri }, position: position }, callback);
+    }
+
+    function startMouseHover(current, executable, directory) {
+        var child;
+        try {
+            child = hidemaru.runProcess(quoteWindowsArgument(executable) + " " + hidemaru.getCurrentWindowHandle(),
+                directory, "stdio", "utf8");
+        } catch (error) {
+            return;
+        }
+        if (!child || !child.processID) return;
+        var hover = { child: child };
+        current.mouseHover = hover;
+        child.stdOut.onReadLine(function (line) {
+            if (session !== current || current.mouseHover !== hover || !line) return;
+            line = line.replace(/\r?\n$/, "");
+            if (line === "shown") {
+                if (hover.range) bindMouseHoverEscape(hover);
+                return;
+            }
+            if (line === "escape") {
+                escapeMouseHover();
+                return;
+            }
+            var point = /^(-?\d+) (-?\d+)$/.exec(line);
+            if (line === "retry") {
+                cancelMouseHoverDismissal(hover);
+                unbindMouseHoverEscape(hover);
+                hover.target = null;
+                hover.range = null;
+            } else {
+                hover.overPopup = line === "popup";
+                hover.inactive = line === "inactive";
+                hover.point = point ? { x: Number(point[1]), y: Number(point[2]) } : null;
+            }
+            updateMouseHover(current);
+        });
+        child.onClose(function () {
+            if (current.mouseHover !== hover) return;
+            hidemaru.clearTimeout(hover.timer);
+            cancelMouseHoverDismissal(hover);
+            unbindMouseHoverEscape(hover);
+            current.mouseHover = null;
+        });
+    }
+
+    function mouseHoverPosition(point) {
+        if (!point) return null;
+        var position = hidemaru.getCursorPosFromMousePos("wcs", point.x, point.y);
+        if (!position || position[0] < 1 || position[1] < 0) return null;
+        var line = hidemaru.getLineText(position[0]);
+        if (typeof line !== "string" || position[1] >= line.length || /\s/.test(line.charAt(position[1]))) return null;
+        return { line: position[0] - 1, character: position[1] };
+    }
+
+    function updateMouseHover(current) {
+        var hover = current.mouseHover;
+        var position = mouseHoverPosition(hover.point);
+        if (hover.escapedRange) {
+            if (hover.inactive || hover.overPopup || mouseHoverRangeContains(hover.escapedRange, position)) return;
+            hover.escapedRange = null;
+        }
+        if (hidemaru.isMacroExecuting()) position = null;
+        var count = hidemaru.getUpdateCount();
+        var target = hover.target;
+        if (hover.range) {
+            if (count === target.updateCount) {
+                if (mouseHoverRangeContains(hover.range, position) || hover.overPopup) {
+                    cancelMouseHoverDismissal(hover);
+                } else if (!hover.dismissTimer) {
+                    // 元の単語とポップアップの間を通過する間も表示を保つ。
+                    hover.dismissTimer = hidemaru.setTimeout(function () {
+                        if (current.mouseHover !== hover) return;
+                        dismissMouseHover(hover);
+                        updateMouseHover(current);
+                    }, 350);
+                }
+                return;
+            }
+            dismissMouseHover(hover);
+            target = null;
+        }
+        if (target && position && count === target.updateCount && position.line === target.position.line &&
+            position.character === target.position.character) return;
+        if (hover.timer) hidemaru.clearTimeout(hover.timer);
+        hover.target = null;
+        if (!position) return;
+
+        target = { position: position, updateCount: count };
+        hover.target = target;
+        hover.timer = hidemaru.setTimeout(function () {
+            hover.timer = null;
+            if (current.mouseHover !== hover || hover.target !== target || hidemaru.getUpdateCount() !== count || !sync(current)) return;
+            requestHover(current, position, function (result, error) {
+                if (error || !result || !isCurrent(current) || current.mouseHover !== hover || hover.target !== target ||
+                    hidemaru.getUpdateCount() !== count) return;
+                var text = hoverText(result.contents);
+                if (!text || !hover.point) return;
+                hover.range = result.range || { start: position, end: { character: position.character + 1 } };
+                hover.child.stdIn.writeLine(hover.point.x + " " + hover.point.y + " " + encodeURIComponent(text));
+            });
+        }, 450);
+    }
+
+    function mouseHoverRangeContains(range, position) {
+        return position && position.line === range.start.line &&
+            position.character >= range.start.character && position.character < range.end.character;
+    }
+
+    function bindMouseHoverEscape(hover) {
+        if (hover.escapeHook) return;
+        if (!mouseHoverEscapeCallback) mouseHoverEscapeCallback = hidemaru.getFunctionId(escapeMouseHover);
+        hover.escapeHook = keyhook(0x1B, mouseHoverEscapeCallback); // VK_ESCAPE
+    }
+
+    function unbindMouseHoverEscape(hover) {
+        if (!hover.escapeHook) return;
+        clearkeyhook(hover.escapeHook);
+        hover.escapeHook = null;
+    }
+
+    function escapeMouseHover() {
+        var hover = session && session.mouseHover;
+        if (!hover || !hover.range) return;
+        hover.escapedRange = hover.range;
+        dismissMouseHover(hover);
+    }
+
+    function cancelMouseHoverDismissal(hover) {
+        if (!hover.dismissTimer) return;
+        hidemaru.clearTimeout(hover.dismissTimer);
+        hover.dismissTimer = null;
+    }
+
+    function dismissMouseHover(hover) {
+        cancelMouseHoverDismissal(hover);
+        unbindMouseHoverEscape(hover);
+        hover.child.stdIn.writeLine("hide");
+        hover.range = null;
+        hover.target = null;
+    }
+
+    function stopMouseHover(current) {
+        var hover = current.mouseHover;
+        if (!hover) return;
+        current.mouseHover = null;
+        if (hover.timer) hidemaru.clearTimeout(hover.timer);
+        cancelMouseHoverDismissal(hover);
+        unbindMouseHoverEscape(hover);
+        if (hover.child.status === 0) hover.child.kill();
+    }
+
+    function isPreviewOrigin(operation) {
+        return hidemaru.getUpdateCount() === operation.updateCount &&
+            editor.lineno() - 1 === operation.position.line && editor.column_wcs() === operation.position.character;
+    }
+
+    function showDefinitionPreview() {
+        var current = session;
+        var operation = current && current.preview;
+        if (!operation || !operation.response) return;
+        current.preview = null;
+        if (!isCurrent(current) || !isPreviewOrigin(operation)) return;
+        var response = operation.response;
+        if (response.error) {
+            editor.message(response.error.message);
+            return;
+        }
+        var text = response.result && hoverText(response.result.contents);
+        editor.message(text ? text.replace(/\r?\n/g, "\r\n") : "この位置の単語の定義情報が見つかりませんでした。");
+    }
+
+    function hoverText(contents) {
+        if (!contents) return "";
+        if (contents instanceof Array) {
+            var parts = [];
+            for (var j = 0; j < contents.length; j++) parts.push(hoverText(contents[j]));
+            return parts.join("\n\n");
+        }
+        if (contents.kind === "plaintext" || contents.language) return contents.value;
+        var markdown = typeof contents === "string" ? contents : contents.value;
+        if (!markdown) return "";
+        var lines = markdown.split(/\r?\n/);
+        var text = [];
+        var inCode = false;
+        for (var i = 0; i < lines.length; i++) {
+            var line = lines[i];
+            if (inCode ? /^```[ \t]*$/.test(line) : /^```[\w-]*[ \t]*$/.test(line)) {
+                inCode = !inCode;
+                continue;
+            }
+            // スタック仕様と定義行のコードブロック内は、ソースの表記を保つ。
+            text.push(inCode ? line : line.replace(/\*\*([^*]+)\*\*|\*([^*]+)\*|`([^`]+)`/g,
+                function (match, bold, italic, code) { return bold || italic || code; }));
+        }
+        return text.join("\n");
+    }
+
     function rename(current) {
         if (!sync(current)) return;
         var operation = {
@@ -1041,6 +1287,7 @@ function createMindLsp() {
 
     function stop(current) {
         current.stopping = true;
+        stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         clearDiagnostics(current);
         colormarker({ layer: highlightLayer, clear: 1 });
@@ -1054,6 +1301,7 @@ function createMindLsp() {
     function dispose(current, terminate) {
         if (session !== current) return;
         session = null;
+        stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         hidemaru.clearTimeout(current.deadline);
         clearDiagnostics(current);
@@ -1095,7 +1343,8 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, promptRename: promptRename, applyRename: applyRename,
+        applyJump: applyJump, showDefinitionPreview: showDefinitionPreview,
+        promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
 }
