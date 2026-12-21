@@ -13,6 +13,7 @@ internal sealed class HoverPopup : Form
     private const int EditorTextPane = 100;
     private const int RootWindow = 2;
     private const int SampleInterval = 75;
+    private event Action EscapePressed;
     private readonly TextBox content = new TextBox
     {
         AccessibleName = "Mind 定義プレビューの内容",
@@ -48,6 +49,11 @@ internal sealed class HoverPopup : Form
         using (var timer = new System.Windows.Forms.Timer { Interval = SampleInterval })
         {
             var lastLocation = "leave";
+            popup.EscapePressed += delegate
+            {
+                popup.Dismiss(owner);
+                output.WriteLine("escape");
+            };
             timer.Tick += delegate
             {
                 if (!IsWindow(editor))
@@ -62,7 +68,7 @@ internal sealed class HoverPopup : Form
                 var active = popupFocused || foreground == owner.Handle;
                 var overPopup = active && popup.Visible && (popup.Bounds.Contains(pointer) || popup.content.Capture);
                 var point = active && !overPopup ? EditorPoint(editor, pointer) : null;
-                var location = overPopup ? "popup" : point.HasValue ? FormatPoint(point.Value) : "leave";
+                var location = !active ? "inactive" : overPopup ? "popup" : point.HasValue ? FormatPoint(point.Value) : "leave";
                 if (location != lastLocation)
                 {
                     lastLocation = location;
@@ -80,7 +86,10 @@ internal sealed class HoverPopup : Form
                     }
                     if (command == "hide") popup.Dismiss(owner);
                     else if (pointPrefix != null && command.StartsWith(pointPrefix, StringComparison.Ordinal))
+                    {
                         popup.Display(owner, point.Value, Uri.UnescapeDataString(command.Substring(pointPrefix.Length)));
+                        output.WriteLine("shown");
+                    }
                     else if (pointPrefix != null)
                         output.WriteLine("retry");
                 }
@@ -103,6 +112,14 @@ internal sealed class HoverPopup : Form
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+    {
+        var handler = EscapePressed;
+        if (keyData != Keys.Escape || handler == null) return base.ProcessCmdKey(ref message, keyData);
+        handler();
+        return true;
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
