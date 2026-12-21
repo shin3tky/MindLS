@@ -36,7 +36,7 @@ Mind 8 では副ソース内の `コンパイル` 指示はエラーになりま
 
 ## 開発環境のセットアップ
 
-Node.js **26.5.0 以上**と npm を使います。拡張機能を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.0 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
+Node.js **26.15.1 以上**と npm を使います。開発と配布物のビルドの基準は Node.js **26.15.1** です。拡張機能を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.0 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
 
 ```sh
 npm ci
@@ -186,7 +186,7 @@ node packages/mind-language-server/dist/cli.js --stdio
 
 `vscode-languageclient` 12.0.0 と `vscode-languageserver` 11.0.2 は共通の LSP プロトコル 3.18.7 と JSON-RPC 10.0.2 を使います。クライアントの glob パターン検証は `minimatch` 11 に対応しています。`minimatch` 10 系を要求する `@vscode/vsce` 4.1.1 には `11.0.13` の override を適用しています。[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
 
-GitHub Actions の [Test](.github/workflows/test.yml) は Ubuntu 26.04 上で動きます。PR・マージキュー・`main` への push・手動実行で `npm run typecheck` と `npm test` を実行し、配布用バンドルが起動するかも確かめます。Node.js は `engines.node` の下限（26.5.0）と 26 系列の最新の 2 つです。Mind の配布物と Docker は使わないので、公式サンプルと実コンパイラを使うテストは飛ばします。
+GitHub Actions の [Test](.github/workflows/test.yml) は Ubuntu 26.04 上で動きます。PR・マージキュー・`main` への push・手動実行で `npm run typecheck` と `npm test` を実行し、配布用バンドルが起動するかも確かめます。Node.js は `engines.node` の下限（26.15.1）と 26 系列の最新の 2 つです。Mind の配布物と Docker は使わないので、公式サンプルと実コンパイラを使うテストは飛ばします。
 
 GitHub Actions の [OSV-Scanner](.github/workflows/osv-scanner.yml) は、PR とマージキューで依存関係の差分を、`main` への push・毎週月曜日・手動実行で依存関係全体を検査します。結果は GitHub の Code scanning に登録されます。依存の更新には Dependabot と Renovate を使っています。
 
