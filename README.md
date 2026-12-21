@@ -238,9 +238,9 @@ node tools/extract-samples.ts
 
 ### 秀丸エディタ用の ZIP を作る
 
-公開版 0.1.1 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.1.1.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.1.1/hidemaru-mind-0.1.1.zip)
+公開版 0.2.0 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.2.0.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.2.0/hidemaru-mind-0.2.0.zip)
 
-次期版では、処理単語の定義行とスタック仕様をマウス Hover、操作メニュー、ショートカットから確認できます。試す場合は `npm run package:hidemaru` でソースから ZIP を作成してください。[定義プレビューの使い方と ZIP の作成手順](packages/hidemaru-mind/README.md)
+0.2.0 では、処理単語の定義行とスタック仕様をマウス Hover、操作メニュー、ショートカットから確認できます。ソースから ZIP を作るには `npm run package:hidemaru` を実行してください。[定義プレビューの使い方と ZIP の作成手順](packages/hidemaru-mind/README.md)
 
 ### VSIX を作る
 
