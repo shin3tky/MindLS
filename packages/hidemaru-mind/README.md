@@ -123,3 +123,9 @@ npm run package:hidemaru
 チェックアウト内で直接試す場合は `npm run build` を実行し、`packages/hidemaru-mind/hidemaru-mind.mac` を選びます。その場所に `mind-language-server.cjs` がない場合は、既定でリポジトリ内の `packages/mind-language-server/dist/cli.js` を起動します。ファイル名の初期表示も試すには、ZIP から `hidemaru-mind-file-picker.exe` を取り出し、マクロと同じフォルダーに置きます。
 
 秀丸の stdio API とカラーマーカーの使用方法は、[サイトー企画の LSP 用マクロサンプル](https://hide.maruo.co.jp/lib/macro/lspclientsample002.html)を参照しています。
+
+### 配布 ZIP で標準入力の再選択を確認する
+
+引数と標準入力の内容を表示する検証用 `.src` と、内容の異なる UTF-8 ファイル2つを用意します。1つ目は `.src` のフォルダー外に置き、2つ目は移動先の `.src` のフォルダー内に置きます。
+
+1. 展開した `hidemaru-mind.mac` から通常実行し、検証用の引数と1つ目のファイルを保存します。`.src` と設定 JSON を一緒に別のフォルダーへ移動してから秀丸を開き直し、**Mind 9 でビルドして実行（保存済み設定）** を選びます。選択メニューが表示されず、保存済みの引数と1つ目のファイルの内容が出力され、終了コードが `0` になることを確認します。
