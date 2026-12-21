@@ -933,9 +933,11 @@ function createMindLsp() {
             line = line.replace(/\r?\n$/, "");
             var point = /^(-?\d+) (-?\d+)$/.exec(line);
             if (line === "retry") {
+                cancelMouseHoverDismissal(hover);
                 hover.target = null;
                 hover.range = null;
             } else {
+                hover.overPopup = line === "popup";
                 hover.point = point ? { x: Number(point[1]), y: Number(point[2]) } : null;
             }
             updateMouseHover(current);
@@ -943,6 +945,7 @@ function createMindLsp() {
         child.onClose(function () {
             if (current.mouseHover !== hover) return;
             hidemaru.clearTimeout(hover.timer);
+            cancelMouseHoverDismissal(hover);
             current.mouseHover = null;
         });
     }
@@ -958,17 +961,30 @@ function createMindLsp() {
 
     function updateMouseHover(current) {
         var hover = current.mouseHover;
-        var point = hover.point;
-        var position = mouseHoverPosition(point);
+        var position = mouseHoverPosition(hover.point);
         var count = hidemaru.getUpdateCount();
         var target = hover.target;
-        if (target && position && count === target.updateCount && position.line === target.position.line &&
-            (hover.range ? position.character >= hover.range.start.character && position.character < hover.range.end.character :
-                position.character === target.position.character)) return;
         if (hover.range) {
-            hover.child.stdIn.writeLine("hide");
-            hover.range = null;
+            if (count === target.updateCount) {
+                var overWord = position && position.line === target.position.line &&
+                    position.character >= hover.range.start.character && position.character < hover.range.end.character;
+                if (overWord || hover.overPopup) {
+                    cancelMouseHoverDismissal(hover);
+                } else if (!hover.dismissTimer) {
+                    // 元の単語とポップアップの間を通過する間も表示を保つ。
+                    hover.dismissTimer = hidemaru.setTimeout(function () {
+                        if (current.mouseHover !== hover) return;
+                        dismissMouseHover(hover);
+                        updateMouseHover(current);
+                    }, 350);
+                }
+                return;
+            }
+            dismissMouseHover(hover);
+            target = null;
         }
+        if (target && position && count === target.updateCount && position.line === target.position.line &&
+            position.character === target.position.character) return;
         if (hover.timer) hidemaru.clearTimeout(hover.timer);
         hover.target = null;
         if (!position) return;
@@ -989,11 +1005,25 @@ function createMindLsp() {
         }, 450);
     }
 
+    function cancelMouseHoverDismissal(hover) {
+        if (!hover.dismissTimer) return;
+        hidemaru.clearTimeout(hover.dismissTimer);
+        hover.dismissTimer = null;
+    }
+
+    function dismissMouseHover(hover) {
+        cancelMouseHoverDismissal(hover);
+        hover.child.stdIn.writeLine("hide");
+        hover.range = null;
+        hover.target = null;
+    }
+
     function stopMouseHover(current) {
         var hover = current.mouseHover;
         if (!hover) return;
         current.mouseHover = null;
         if (hover.timer) hidemaru.clearTimeout(hover.timer);
+        cancelMouseHoverDismissal(hover);
         if (hover.child.status === 0) hover.child.kill();
     }
 

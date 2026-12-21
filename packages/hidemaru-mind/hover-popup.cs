@@ -13,13 +13,16 @@ internal sealed class HoverPopup : Form
     private const int EditorTextPane = 100;
     private const int RootWindow = 2;
     private const int SampleInterval = 75;
-    private readonly Label content = new Label
+    private readonly TextBox content = new TextBox
     {
-        UseMnemonic = false,
+        AccessibleName = "Mind 定義プレビューの内容",
+        Multiline = true,
+        ReadOnly = true,
+        HideSelection = false,
+        BorderStyle = BorderStyle.None,
         BackColor = SystemColors.Info,
         ForeColor = SystemColors.InfoText,
-        Padding = new Padding(10, 7, 10, 7),
-        Location = new Point(1, 1)
+        Location = new Point(10, 7)
     };
 
     [STAThread]
@@ -44,7 +47,7 @@ internal sealed class HoverPopup : Form
         using (var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true })
         using (var timer = new System.Windows.Forms.Timer { Interval = SampleInterval })
         {
-            Point? lastPoint = null;
+            var lastLocation = "leave";
             timer.Tick += delegate
             {
                 if (!IsWindow(editor))
@@ -53,12 +56,17 @@ internal sealed class HoverPopup : Form
                     return;
                 }
 
-                var point = EditorPoint(editor, owner.Handle);
-                if (point != lastPoint)
+                var pointer = Cursor.Position;
+                var foreground = GetForegroundWindow();
+                var popupFocused = popup.Visible && foreground == popup.Handle;
+                var active = popupFocused || foreground == owner.Handle;
+                var overPopup = active && popup.Visible && (popup.Bounds.Contains(pointer) || popup.content.Capture);
+                var point = active && !overPopup ? EditorPoint(editor, pointer) : null;
+                var location = overPopup ? "popup" : point.HasValue ? FormatPoint(point.Value) : "leave";
+                if (location != lastLocation)
                 {
-                    if (!point.HasValue) popup.Hide();
-                    lastPoint = point;
-                    output.WriteLine(point.HasValue ? FormatPoint(point.Value) : "leave");
+                    lastLocation = location;
+                    output.WriteLine(location);
                 }
 
                 var pointPrefix = point.HasValue ? FormatPoint(point.Value) + " " : null;
@@ -70,7 +78,7 @@ internal sealed class HoverPopup : Form
                         context.ExitThread();
                         return;
                     }
-                    if (command == "hide") popup.Hide();
+                    if (command == "hide") popup.Dismiss(owner);
                     else if (pointPrefix != null && command.StartsWith(pointPrefix, StringComparison.Ordinal))
                         popup.Display(owner, point.Value, Uri.UnescapeDataString(command.Substring(pointPrefix.Length)));
                     else if (pointPrefix != null)
@@ -89,43 +97,47 @@ internal sealed class HoverPopup : Form
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        BackColor = SystemColors.ControlDark;
+        BackColor = SystemColors.Info;
         Font = SystemFonts.MessageBoxFont;
         Controls.Add(content);
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
-    protected override CreateParams CreateParams
+    protected override void OnPaint(PaintEventArgs e)
     {
-        get
-        {
-            const int NoActivate = 0x08000000;
-            const int ToolWindow = 0x00000080;
-            var parameters = base.CreateParams;
-            parameters.ExStyle |= NoActivate | ToolWindow;
-            return parameters;
-        }
+        base.OnPaint(e);
+        ControlPaint.DrawBorder(e.Graphics, ClientRectangle, SystemColors.ControlDark, ButtonBorderStyle.Solid);
     }
 
     private void Display(IWin32Window owner, Point anchor, string text)
     {
         var workArea = Screen.FromPoint(anchor).WorkingArea;
         const int gap = 18;
-        content.Text = text;
-        content.MaximumSize = new Size(Math.Min(640, workArea.Width - 2), workArea.Height - 2);
-        content.Size = content.GetPreferredSize(content.MaximumSize);
-        ClientSize = new Size(content.Width + 2, content.Height + 2);
+        content.Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+        content.Select(0, 0);
+        var flags = TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        var size = TextRenderer.MeasureText(content.Text, content.Font, new Size(Math.Min(620, workArea.Width - 20), 0), flags);
+        var heightLimit = Math.Max(Font.Height, Math.Max(workArea.Bottom - anchor.Y, anchor.Y - workArea.Top) - gap - 14);
+        content.ScrollBars = size.Height + 4 > heightLimit ? ScrollBars.Vertical : ScrollBars.None;
+        content.Size = new Size(Math.Min(size.Width + 4, workArea.Width - 20), Math.Min(size.Height + 4, heightLimit));
+        ClientSize = new Size(content.Width + 20, content.Height + 14);
         var left = Math.Max(workArea.Left, Math.Min(anchor.X + 8, workArea.Right - Width));
         var top = anchor.Y + gap + Height <= workArea.Bottom ? anchor.Y + gap : anchor.Y - gap - Height;
         Location = new Point(left, Math.Max(workArea.Top, top));
         if (!Visible) Show(owner);
     }
 
-    private static Point? EditorPoint(IntPtr editor, IntPtr root)
+    private void Dismiss(IWin32Window owner)
     {
-        if (GetForegroundWindow() != root || Control.MouseButtons != MouseButtons.None) return null;
-        var point = Cursor.Position;
+        var restoreFocus = Visible && GetForegroundWindow() == Handle;
+        Hide();
+        if (restoreFocus) SetForegroundWindow(owner.Handle);
+    }
+
+    private static Point? EditorPoint(IntPtr editor, Point point)
+    {
+        if (Control.MouseButtons != MouseButtons.None) return null;
         var hit = WindowFromPoint(point);
         if (!IsChild(editor, hit) || GetDlgCtrlID(hit) != EditorTextPane) return null;
         return point;
@@ -160,6 +172,7 @@ internal sealed class HoverPopup : Form
     [DllImport("user32.dll")] private static extern bool IsChild(IntPtr parent, IntPtr child);
     [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr window, int flags);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr window);
     [DllImport("user32.dll")] private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
