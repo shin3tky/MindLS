@@ -6,6 +6,15 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 
 退避した検証用の設定 JSON には、当時の絶対パスが残っているものがあります。再実行する際は、その確認手順に合わせて入力ファイルの場所を指定し直します。
 
+## 0.3.1 の配布パッケージ（2026-12-24）
+
+`main` の `2fee72c`（PR #72 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.1.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `b020a23a641f8138078b71a7838ee612656d4c8e98aa35654e0be5c4429f3f53` で一致しました。日本語と空白を含むフォルダーに展開し、全30ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.1` であること、`hidemaru-mind-complete.mac` が同梱されていることを確認しました。
+
+秀丸エディタ 9.6.0.99 のプライベートモードで UTF-8 の検証用 `.src` を開き、展開先の補完専用マクロを検証用マクロで **Ctrl+Space** に一時的に割り当てました。同梱の Language Server は Node.js 26.15.1 で動作させました。
+
+- 未接続の状態で `記` の直後にカーソルを置き、Ctrl+Space を1回押すと、接続後に補完候補が開きました。Enter で `記録する` に置き換わり、Ctrl+Z で元に戻りました。
+- 接続済みの状態でも Ctrl+Space を1回押すと候補が開きました。Esc で閉じると、本文は `記` のままでした。
+
 ## 0.3.0 の配布パッケージ（2026-12-23）
 
 `main` の `36aa9cd`（PR #69 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.0.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `ea6f8fbd6c47b2fbf486b5631730cbefd3cf1f0d23750db330a55750a1319e99` で一致しました。展開先の29ファイルは ZIP 内と一致し、`VERSION.txt` と更新履歴の先頭に `0.3.0` が入っていました。

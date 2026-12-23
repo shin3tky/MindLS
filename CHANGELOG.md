@@ -7,6 +7,7 @@
 
 ### 秀丸エディタ向け
 
+- `hidemaru-mind` 0.3.1 では、`hidemaru-mind-complete.mac` に割り当てたキーで補完候補を直接開ける。Language Server に未接続の場合も、1回のキー操作で接続してから候補を表示する。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.0 の操作メニューに、手動補完、同一ファイル内の参照検索、アウトラインを追加した。参照とアウトラインは、一覧から該当位置へ移動できる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 
 ## [0.3.1] - 2026-12-15
