@@ -38,7 +38,11 @@ function createMindLsp() {
         var event = editor.event();
         var saved = event === 3 && editor.geteventparam(0) === 1;
         if (event !== 0 && event !== 1 && !saved) return;
-        var preview = event === 0 && action === "preview-definition";
+        var directAction = null;
+        if (event === 0) {
+            if (action === "preview-definition") directAction = previewDefinition;
+            if (action === "complete") directAction = complete;
+        }
         var path = hidemaru.getFileFullPath();
         if (!path || !/\.(src|mnd)$/i.test(path)) {
             if (event === 0) editor.message("保存済みの Mind ファイル (.src / .mnd) を開いてください。");
@@ -53,10 +57,10 @@ function createMindLsp() {
             start(path, saved);
         } else if (saved) {
             syncSaved(path);
-        } else if (event === 0 && !preview) {
+        } else if (event === 0 && !directAction) {
             showMenu(session);
         }
-        if (preview && session) previewDefinition(session);
+        if (directAction && session) directAction(session);
     }
 
     function showMenu(current) {
@@ -701,6 +705,7 @@ function createMindLsp() {
                     }
                     watch(current);
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
+                    if (current.completionOnConnect && isCurrent(current)) post("completeAfterConnect");
                     if (hoverPopup && current.supportsHover && isCurrent(current)) {
                         startMouseHover(current, hoverPopup, directory);
                     }
@@ -970,11 +975,33 @@ function createMindLsp() {
     }
 
     function complete(current) {
+        current.completionOnConnect = null;
+        if (current.stopping) {
+            editor.message("Mind サーバーを停止しています。");
+            return;
+        }
         if (editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting()) {
             editor.message("編集できる状態で、範囲選択を解除してから補完してください。");
             return;
         }
+        current.preview = null;
+        if (!current.ready) {
+            current.completionOnConnect = captureEditorOrigin();
+            return;
+        }
+        if (!current.supportsCompletion) {
+            editor.message("接続中の Mind サーバーは補完に対応していません。");
+            return;
+        }
         requestEditorList(current, "textDocument/completion", { context: { triggerKind: 1 } }, showCompletion);
+    }
+
+    function completeAfterConnect() {
+        var current = session;
+        if (!current || !current.ready || !current.completionOnConnect) return;
+        var origin = current.completionOnConnect;
+        current.completionOnConnect = null;
+        if (isCurrent(current) && isUnchangedOrigin(origin)) complete(current);
     }
 
     function completionMatchText(text) {
@@ -1081,16 +1108,14 @@ function createMindLsp() {
             editor.message("Mind サーバーを停止しています。");
             return;
         }
-        current.preview = {
-            updateCount: hidemaru.getUpdateCount(),
-            position: { line: editor.lineno() - 1, character: editor.column_wcs() }
-        };
+        current.completionOnConnect = null;
+        current.preview = captureEditorOrigin();
         if (current.ready) requestDefinitionPreview(current);
     }
 
     function requestDefinitionPreview(current) {
         var operation = current.preview;
-        if (!isPreviewOrigin(operation)) {
+        if (!isUnchangedOrigin(operation)) {
             current.preview = null;
             return;
         }
@@ -1261,7 +1286,14 @@ function createMindLsp() {
         if (hover.child.status === 0) hover.child.kill();
     }
 
-    function isPreviewOrigin(operation) {
+    function captureEditorOrigin() {
+        return {
+            updateCount: hidemaru.getUpdateCount(),
+            position: { line: editor.lineno() - 1, character: editor.column_wcs() }
+        };
+    }
+
+    function isUnchangedOrigin(operation) {
         return hidemaru.getUpdateCount() === operation.updateCount &&
             editor.lineno() - 1 === operation.position.line && editor.column_wcs() === operation.position.character;
     }
@@ -1271,7 +1303,7 @@ function createMindLsp() {
         var operation = current && current.preview;
         if (!operation || !operation.response) return;
         current.preview = null;
-        if (!isCurrent(current) || !isPreviewOrigin(operation)) return;
+        if (!isCurrent(current) || !isUnchangedOrigin(operation)) return;
         var response = operation.response;
         if (response.error) {
             editor.message(response.error.message);
@@ -1540,7 +1572,8 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, showEditorList: showEditorList, showDefinitionPreview: showDefinitionPreview,
+        applyJump: applyJump, showEditorList: showEditorList, completeAfterConnect: completeAfterConnect,
+        showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
