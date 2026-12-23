@@ -238,9 +238,11 @@ node tools/extract-samples.ts
 
 ### 秀丸エディタ用の ZIP を作る
 
-公開版 0.3.0 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.0.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.0/hidemaru-mind-0.3.0.zip)
+公開版 0.3.1 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.1.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.1/hidemaru-mind-0.3.1.zip)
 
-0.3.0 では、Mind の操作メニューから手動補完、同じファイル内の参照検索、局所変数や局所処理単語を含むアウトラインを使えます。参照一覧やアウトラインの項目を選ぶと、該当箇所に移動します。処理単語の定義行とスタック仕様は、マウス Hover、操作メニュー、ショートカットから確認できます。[秀丸の操作手順](packages/hidemaru-mind/README.md)
+0.3.1 では、同梱の `hidemaru-mind-complete.mac` を **Ctrl+Space** などの空きキーに割り当てると、キーを1回押すだけで補完候補が開きます。Language Server に未接続の場合も、接続後に候補を表示します。[補完ショートカットの使い方](packages/hidemaru-mind/README.md#ショートカットで補完する)
+
+Mind の操作メニューからは、手動補完、同じファイル内の参照検索、局所変数や局所処理単語を含むアウトラインを使えます。参照一覧やアウトラインの項目を選ぶと、該当箇所に移動します。処理単語の定義行とスタック仕様は、マウス Hover、操作メニュー、ショートカットから確認できます。[秀丸の操作手順](packages/hidemaru-mind/README.md)
 
 ソースから ZIP を作るには `npm run package:hidemaru` を実行してください。[ZIP の作成手順](packages/hidemaru-mind/README.md#ソースから-zip-を作る)
 

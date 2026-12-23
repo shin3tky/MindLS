@@ -4,9 +4,17 @@
 
 ## ダウンロードと導入
 
-公開版 0.3.0 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.0.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.0/hidemaru-mind-0.3.0.zip)
+公開版 0.3.1 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.1.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.1/hidemaru-mind-0.3.1.zip)
 
 ## 補完・参照検索・アウトラインを使う
+
+### ショートカットで補完する
+
+秀丸の **［マクロ登録…］** で、展開先の `hidemaru-mind-complete.mac` を登録し、**Ctrl+Space** などの空きキーを割り当てます。[キーの割り当て手順](INSTALL.txt)
+
+保存済みの `.src` または `.mnd` で、入力途中の単語の末尾にカーソルを置き、割り当てたキーを1回押します。Language Server に未接続の場合も、接続後に補完候補が開きます。上下キーで候補を選び、**Enter** で確定するか **Esc** で閉じます。
+
+### 操作メニューを使う
 
 秀丸で保存済みの `.src` または `.mnd` を開き、`hidemaru-mind.mac` を実行して Language Server に接続します。接続後に同じマクロを実行すると、Mind の操作メニューが開きます。
 
@@ -17,8 +25,6 @@
 | **アウトライン（A）** | 定義と、その配下の局所変数・局所処理単語が一覧に表示されます。項目を選ぶと定義名に移動します。 |
 
 参照一覧やアウトラインから移動した後は、秀丸の **［その他］→［バックタグジャンプ］** で元の位置へ戻れます。
-
-開発版では、`hidemaru-mind-complete.mac` を **Ctrl+Space** などの空きキーに割り当てると、押すだけで補完候補が開きます。未接続の場合も、そのキー操作で接続してから候補を表示します。[キーの割り当て手順](INSTALL.txt)
 
 ## 定義行とスタック仕様を確認する
 
