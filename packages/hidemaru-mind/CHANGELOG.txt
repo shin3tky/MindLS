@@ -1,7 +1,7 @@
 hidemaru-mind  更新履歴
 ======================
 
-[未リリース]
+[0.3.1]
 ・hidemaru-mind-complete.mac をショートカットに割り当てると、キー操作だけで
   補完候補を開けます。未接続の場合は、Language Server の接続後に表示します。
 
