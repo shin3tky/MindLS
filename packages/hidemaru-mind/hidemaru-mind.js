@@ -70,6 +70,18 @@ function createMindLsp() {
             labels.push("定義をプレビュー(&P)");
             actions.push(previewDefinition);
         }
+        if (current.supportsCompletion) {
+            labels.push("補完候補(&C)");
+            actions.push(complete);
+        }
+        if (current.supportsReferences) {
+            labels.push("参照を検索(&F)");
+            actions.push(references);
+        }
+        if (current.supportsOutline) {
+            labels.push("アウトライン(&A)");
+            actions.push(outline);
+        }
         if (current.preparesRename) {
             labels.push("名前の変更・置換(&R)");
             actions.push(rename);
@@ -654,6 +666,7 @@ function createMindLsp() {
                     capabilities: {
                         general: { positionEncodings: ["utf-16"] },
                         textDocument: {
+                            documentSymbol: { hierarchicalDocumentSymbolSupport: true },
                             hover: { contentFormat: ["markdown", "plaintext"] },
                             rename: { prepareSupport: true },
                             synchronization: { didSave: true },
@@ -676,6 +689,9 @@ function createMindLsp() {
                     notify(current, "initialized", {});
                     current.ready = true;
                     current.supportsHover = !!result.capabilities.hoverProvider;
+                    current.supportsCompletion = !!result.capabilities.completionProvider;
+                    current.supportsReferences = !!result.capabilities.referencesProvider;
+                    current.supportsOutline = !!result.capabilities.documentSymbolProvider;
                     current.sendsSave = !!(result.capabilities.textDocumentSync && result.capabilities.textDocumentSync.save);
                     current.preparesRename = !!(result.capabilities.renameProvider && result.capabilities.renameProvider.prepareProvider);
                     var semantic = result.capabilities.semanticTokensProvider;
@@ -878,9 +894,186 @@ function createMindLsp() {
             editor.message(jump.error ? jump.error.message : "このファイル内に定義が見つかりませんでした。");
             return;
         }
-        var target = jump.location.range.start;
+        jumpTo(jump.location.range.start);
+    }
+
+    function jumpTo(target) {
         editor.savebacktagjump();
         editor.moveto_wcs(target.character, target.line + 1);
+    }
+
+    function requestEditorList(current, method, params, show) {
+        if (!sync(current)) return;
+        var position = { line: editor.lineno() - 1, character: editor.column_wcs() };
+        params.textDocument = { uri: current.uri };
+        if (method !== "textDocument/documentSymbol") params.position = position;
+        var operation = { version: current.version, position: position, show: show };
+        current.editorList = operation;
+        request(current, method, params, function (result, error) {
+            if (current.editorList !== operation || !isCurrent(current) || current.version !== operation.version) return;
+            operation.response = { result: result, error: error };
+            post("showEditorList");
+        });
+    }
+
+    function isEditorListOrigin(current, operation) {
+        return current.editorList === operation && isCurrent(current) && current.version === operation.version &&
+            editor.lineno() - 1 === operation.position.line && editor.column_wcs() === operation.position.character;
+    }
+
+    function showEditorList() {
+        var current = session;
+        var operation = current && current.editorList;
+        if (!operation || !operation.response) return;
+        try {
+            if (!isEditorListOrigin(current, operation)) return;
+            if (operation.response.error) {
+                editor.message(operation.response.error.message);
+                return;
+            }
+            operation.show(current, operation, operation.response.result);
+        } finally {
+            if (current.editorList === operation) current.editorList = null;
+        }
+    }
+
+    function selectEditorListItem(current, operation, items, emptyMessage) {
+        if (!items.length) {
+            editor.message(emptyMessage);
+            return null;
+        }
+        var start = 0;
+        var pageSize = 20;
+        while (isEditorListOrigin(current, operation)) {
+            var end = Math.min(start + pageSize, items.length);
+            var labels = [];
+            for (var i = start; i < end; i++) labels.push(items[i].label);
+            var previous = start > 0 ? labels.push("前のページ(&P)") : 0;
+            var next = end < items.length ? labels.push("次のページ(&N)") : 0;
+            var choice = editor.menuarray(labels);
+            if (!choice || !isEditorListOrigin(current, operation)) return null;
+            if (choice === previous) {
+                start -= pageSize;
+            } else if (choice === next) {
+                start += pageSize;
+            } else {
+                return items[start + choice - 1];
+            }
+        }
+        return null;
+    }
+
+    function menuLabel(text) {
+        var label = text.replace(/[\x00-\x1f\x7f]+/g, " ");
+        if (label.length > 80) label = label.slice(0, 79) + "…";
+        return label.replace(/&/g, "&&");
+    }
+
+    function complete(current) {
+        if (editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting()) {
+            editor.message("編集できる状態で、範囲選択を解除してから補完してください。");
+            return;
+        }
+        requestEditorList(current, "textDocument/completion", { context: { triggerKind: 1 } }, showCompletion);
+    }
+
+    function completionMatchText(text) {
+        return text.replace(/[！-～]/g, function (ch) {
+            return String.fromCharCode(ch.charCodeAt(0) - 0xfee0);
+        }).toLowerCase();
+    }
+
+    function showCompletion(current, operation, result) {
+        var items = result instanceof Array ? result : result && result.items;
+        var position = operation.position;
+        var lineText = hidemaru.getLineText(position.line + 1);
+        var candidates = [];
+        for (var i = 0; items && typeof lineText === "string" && i < items.length; i++) {
+            var item = items[i];
+            var edit = item && item.textEdit;
+            var range = edit && edit.range;
+            if (!range || !range.start || !range.end || typeof edit.newText !== "string" ||
+                typeof item.label !== "string" || range.start.line !== position.line ||
+                range.end.line !== position.line || range.end.character !== position.character ||
+                range.start.character < 0 || range.start.character > position.character ||
+                Math.floor(range.start.character) !== range.start.character) continue;
+
+            var prefix = completionMatchText(lineText.slice(range.start.character, position.character));
+            var filter = completionMatchText(item.filterText || item.label);
+            if (filter.indexOf(prefix) === -1) continue;
+            var detail = item.detail ? "  " + item.detail : "";
+            candidates.push({
+                label: menuLabel(item.label + detail), sortText: item.sortText || item.label,
+                index: i, edit: edit, snippet: item.insertTextFormat === 2
+            });
+        }
+        candidates.sort(function (a, b) {
+            if (a.sortText === b.sortText) return a.index - b.index;
+            return a.sortText < b.sortText ? -1 : 1;
+        });
+        var candidate = selectEditorListItem(current, operation, candidates, "補完候補はありません。");
+        if (!candidate || editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting()) return;
+        var start = candidate.edit.range.start.character;
+        if (start < position.character && !editor.setselectionrange({
+            unit: "wcs", line1: position.line + 1, col1: start, line2: position.line + 1, col2: position.character
+        })) return;
+
+        var text = candidate.edit.newText;
+        if (candidate.snippet) {
+            // 同梱サーバーの定型文は、既定値を入れたテキストとして展開する。
+            text = text.replace(/\$\{\d+:([^{}]*)\}|\$\d+/g, function (_, placeholder) {
+                return placeholder || "";
+            });
+        }
+        insertWithUndo(text);
+        sync(current);
+    }
+
+    function references(current) {
+        requestEditorList(current, "textDocument/references", { context: { includeDeclaration: false } }, showReferences);
+    }
+
+    function showReferences(current, operation, result) {
+        var items = [];
+        for (var i = 0; result && i < result.length; i++) {
+            var location = result[i];
+            if (location.uri !== current.uri || !location.range || !location.range.start) continue;
+            var target = location.range.start;
+            var lineText = hidemaru.getLineText(target.line + 1);
+            if (typeof lineText !== "string") continue;
+            items.push({
+                label: (target.line + 1) + " 行 " + (target.character + 1) + " 文字目  " +
+                    menuLabel(lineText.replace(/^\s+|\s+$/g, "")),
+                target: target
+            });
+        }
+        var item = selectEditorListItem(current, operation, items, "このファイル内に参照はありません。");
+        if (item) jumpTo(item.target);
+    }
+
+    function outline(current) {
+        requestEditorList(current, "textDocument/documentSymbol", {}, showOutline);
+    }
+
+    function showOutline(current, operation, result) {
+        var items = [];
+        appendOutlineItems(items, result, "");
+        var item = selectEditorListItem(current, operation, items, "このファイルにアウトラインの項目はありません。");
+        if (item) jumpTo(item.target);
+    }
+
+    function appendOutlineItems(items, symbols, indent) {
+        for (var i = 0; symbols && i < symbols.length; i++) {
+            var symbol = symbols[i];
+            var target = symbol.selectionRange && symbol.selectionRange.start;
+            if (!target) continue;
+            var detail = symbol.detail ? "  " + symbol.detail : "";
+            items.push({
+                label: (target.line + 1) + " 行  " + indent + menuLabel(symbol.name + detail),
+                target: target
+            });
+            appendOutlineItems(items, symbol.children, indent + "　");
+        }
     }
 
     function previewDefinition(current) {
@@ -1186,13 +1379,17 @@ function createMindLsp() {
             editor.message("名前を変更する範囲を編集できません。");
             return;
         }
+        insertWithUndo(replacement.text);
+        sync(current);
+    }
+
+    function insertWithUndo(text) {
         editor.begingroupundo();
         try {
-            editor.insert(replacement.text.replace(/\r\n/g, "\n"));
+            editor.insert(text.replace(/\r\n/g, "\n"));
         } finally {
             editor.endgroupundo();
         }
-        sync(current);
     }
 
     function renameReplacement(text, edits) {
@@ -1343,7 +1540,7 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, showDefinitionPreview: showDefinitionPreview,
+        applyJump: applyJump, showEditorList: showEditorList, showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
     };
