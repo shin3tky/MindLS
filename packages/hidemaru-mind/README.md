@@ -44,7 +44,7 @@ npm run package:hidemaru
 
 1. [VERSION.txt](VERSION.txt) の `major.minor.patch` を更新します。秀丸向けの版は VS Code 拡張の版とは独立して管理します。
 2. [CHANGELOG.txt](CHANGELOG.txt) の `[未リリース]` の変更を新しいリリース見出しにまとめ、`VERSION.txt` と同じバージョンにします。最初のバージョン付き見出しと `VERSION.txt` が一致しない場合は ZIP の作成が止まります。
-3. バージョン付きの ZIP を展開し、文書、`VERSION.txt`、付属の実行ファイルを確認します。秀丸での確認には [配布 ZIP で定義プレビューと Hover を確認する](TESTING.md#配布-zip-で定義プレビューと-hover-を確認する)の手順を使います。
+3. バージョン付きの ZIP を展開し、文書、`VERSION.txt`、付属の実行ファイルを確認します。秀丸での操作は、[補完・参照検索・アウトライン](TESTING.md#配布-zip-で補完参照検索アウトラインを確認する)と[定義プレビュー・Hover](TESTING.md#配布-zip-で定義プレビューと-hover-を確認する)の手順を参照してください。
 4. `hidemaru-mind-v<バージョン>` 形式のタグでバージョン付きの ZIP を配布します。公開後は、ルートとこのパッケージの README で公開版のリンクと機能の案内を更新します。
 
 秀丸の stdio API とカラーマーカーの実装は、サイトー企画のサンプルを参照しています。[サイトー企画の LSP 用マクロサンプル](https://hide.maruo.co.jp/lib/macro/lspclientsample002.html)

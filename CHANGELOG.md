@@ -7,7 +7,7 @@
 
 ### 秀丸エディタ向け
 
-- `hidemaru-mind` に、処理単語の定義行とスタック仕様を表示する定義プレビューを追加した。マウス Hover、操作メニュー、ショートカットから使える。Hover 内のテキストは選択してコピーでき、Esc で閉じると編集ペインに戻る。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
+- `hidemaru-mind` 0.3.0 の操作メニューに、手動補完、同一ファイル内の参照検索、アウトラインを追加した。参照とアウトラインは、一覧から該当位置へ移動できる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 
 ## [0.3.1] - 2026-12-15
 
