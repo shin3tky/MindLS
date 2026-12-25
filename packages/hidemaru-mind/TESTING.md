@@ -16,6 +16,10 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 - Ctrl+Shift+O を1回押すと、アウトラインに `記録する`、`メイン`、その配下の局所変数 `入力名` が表示されました。Enter で4行目の `メイン` の定義と5行目の `入力名` の宣言にそれぞれ移動できました。
 - どちらの一覧も未接続時と接続済みの両方で直接開きました。参照一覧を Esc で閉じると検索元に留まりました。7行目の参照位置から5行目の宣言に移動した後、バックタグジャンプを2回使うと7行目、1行目の順に戻れました。
 
+### 公開 ZIP の再ダウンロード確認（2026-12-25）
+
+GitHub Releases の公開ダウンロード URL から `hidemaru-mind-0.3.2.zip` を認証なしで再ダウンロードし、HTTP 200 で 578,854 バイトを取得しました。取得した ZIP の SHA-256 `1ba5f0b02c752d5a0830aeaa192ea0a496bdb13874011c5c8280c743d182d9c2` は、公開前に検証した ZIP と一致しました。[公開 ZIP をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.2/hidemaru-mind-0.3.2.zip)
+
 ## 0.3.1 の配布パッケージ（2026-12-24）
 
 `main` の `2fee72c`（PR #72 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.1.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `b020a23a641f8138078b71a7838ee612656d4c8e98aa35654e0be5c4429f3f53` で一致しました。日本語と空白を含むフォルダーに展開し、全30ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.1` であること、`hidemaru-mind-complete.mac` が同梱されていることを確認しました。
