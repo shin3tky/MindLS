@@ -42,6 +42,8 @@ function createMindLsp() {
         if (event === 0) {
             if (action === "preview-definition") directAction = previewDefinition;
             if (action === "complete") directAction = complete;
+            if (action === "references") directAction = references;
+            if (action === "outline") directAction = outline;
         }
         var path = hidemaru.getFileFullPath();
         if (!path || !/\.(src|mnd)$/i.test(path)) {
@@ -705,7 +707,7 @@ function createMindLsp() {
                     }
                     watch(current);
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
-                    if (current.completionOnConnect && isCurrent(current)) post("completeAfterConnect");
+                    if (current.listOnConnect && isCurrent(current)) post("openListAfterConnect");
                     if (hoverPopup && current.supportsHover && isCurrent(current)) {
                         startMouseHover(current, hoverPopup, directory);
                     }
@@ -974,34 +976,39 @@ function createMindLsp() {
         return label.replace(/&/g, "&&");
     }
 
-    function complete(current) {
-        current.completionOnConnect = null;
+    function prepareEditorList(current, action, supported, name) {
+        current.listOnConnect = null;
         if (current.stopping) {
             editor.message("Mind サーバーを停止しています。");
-            return;
+            return false;
         }
-        if (editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting()) {
+        if (action === complete && (editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting())) {
             editor.message("編集できる状態で、範囲選択を解除してから補完してください。");
-            return;
+            return false;
         }
         current.preview = null;
         if (!current.ready) {
-            current.completionOnConnect = captureEditorOrigin();
-            return;
+            current.listOnConnect = { action: action, origin: captureEditorOrigin() };
+            return false;
         }
-        if (!current.supportsCompletion) {
-            editor.message("接続中の Mind サーバーは補完に対応していません。");
-            return;
+        if (!supported) {
+            editor.message("接続中の Mind サーバーは" + name + "に対応していません。");
+            return false;
         }
-        requestEditorList(current, "textDocument/completion", { context: { triggerKind: 1 } }, showCompletion);
+        return true;
     }
 
-    function completeAfterConnect() {
+    function openListAfterConnect() {
         var current = session;
-        if (!current || !current.ready || !current.completionOnConnect) return;
-        var origin = current.completionOnConnect;
-        current.completionOnConnect = null;
-        if (isCurrent(current) && isUnchangedOrigin(origin)) complete(current);
+        if (!current || !current.ready || !current.listOnConnect) return;
+        var pending = current.listOnConnect;
+        current.listOnConnect = null;
+        if (isCurrent(current) && isUnchangedOrigin(pending.origin)) pending.action(current);
+    }
+
+    function complete(current) {
+        if (!prepareEditorList(current, complete, current.supportsCompletion, "補完")) return;
+        requestEditorList(current, "textDocument/completion", { context: { triggerKind: 1 } }, showCompletion);
     }
 
     function completionMatchText(text) {
@@ -1057,6 +1064,7 @@ function createMindLsp() {
     }
 
     function references(current) {
+        if (!prepareEditorList(current, references, current.supportsReferences, "参照検索")) return;
         requestEditorList(current, "textDocument/references", { context: { includeDeclaration: false } }, showReferences);
     }
 
@@ -1079,6 +1087,7 @@ function createMindLsp() {
     }
 
     function outline(current) {
+        if (!prepareEditorList(current, outline, current.supportsOutline, "アウトライン")) return;
         requestEditorList(current, "textDocument/documentSymbol", {}, showOutline);
     }
 
@@ -1108,7 +1117,7 @@ function createMindLsp() {
             editor.message("Mind サーバーを停止しています。");
             return;
         }
-        current.completionOnConnect = null;
+        current.listOnConnect = null;
         current.preview = captureEditorOrigin();
         if (current.ready) requestDefinitionPreview(current);
     }
@@ -1572,7 +1581,7 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, showEditorList: showEditorList, completeAfterConnect: completeAfterConnect,
+        applyJump: applyJump, showEditorList: showEditorList, openListAfterConnect: openListAfterConnect,
         showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
