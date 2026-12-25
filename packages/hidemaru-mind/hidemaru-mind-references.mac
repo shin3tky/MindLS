@@ -1,0 +1,4 @@
+hidemaruversion "9.30.0";
+
+execmacro currentmacrodirectory + "\\hidemaru-mind.mac", "references";
+endmacro;
