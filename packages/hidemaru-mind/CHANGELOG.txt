@@ -1,7 +1,7 @@
 hidemaru-mind  更新履歴
 ======================
 
-[未リリース]
+[0.3.2]
 ・hidemaru-mind-references.mac と hidemaru-mind-outline.mac を追加しました。
   割り当てたキーを1回押すと、参照一覧またはアウトラインが開きます。
   未接続の場合も、Language Server の接続後に一覧から該当箇所へ移動できます。
