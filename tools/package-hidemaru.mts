@@ -57,6 +57,8 @@ try {
   const entries = new Map<string, string>();
   for (const name of [
     'hidemaru-mind.mac',
+    'hidemaru-mind-definition.mac',
+    'hidemaru-mind-rename.mac',
     'hidemaru-mind-complete.mac',
     'hidemaru-mind-diagnostics.mac',
     'hidemaru-mind-diagnostic-jump.mac',

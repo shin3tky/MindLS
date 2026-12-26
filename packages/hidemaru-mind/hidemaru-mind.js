@@ -40,6 +40,8 @@ function createMindLsp() {
         if (event !== 0 && event !== 1 && !saved) return;
         var directAction = null;
         if (event === 0) {
+            if (action === "definition") directAction = definition;
+            if (action === "rename") directAction = rename;
             if (action === "preview-definition") directAction = previewDefinition;
             if (action === "complete") directAction = complete;
             if (action === "diagnostics") directAction = showDiagnostics;
@@ -708,7 +710,7 @@ function createMindLsp() {
                     }
                     watch(current);
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
-                    if (current.listOnConnect && isCurrent(current)) post("openListAfterConnect");
+                    if (current.actionOnConnect && isCurrent(current)) post("runAfterConnect");
                     if (hoverPopup && current.supportsHover && isCurrent(current)) {
                         startMouseHover(current, hoverPopup, directory);
                     }
@@ -866,7 +868,7 @@ function createMindLsp() {
     }
 
     function showDiagnostics(current) {
-        if (!prepareEditorList(current, showDiagnostics)) return;
+        if (!prepareEditorAction(current, showDiagnostics)) return;
         var operation = beginEditorList(current, showDiagnosticItems);
         // 初回接続時や編集直後は、同じ文書バージョンの診断が届くまで待つ。
         if (!operation || current.diagnosticVersion !== operation.version) return;
@@ -928,6 +930,7 @@ function createMindLsp() {
     }
 
     function definition(current) {
+        if (!prepareEditorAction(current, definition)) return;
         if (!sync(current)) return;
         var origin = { line: editor.lineno() - 1, character: editor.column_wcs() };
         var version = current.version;
@@ -1033,8 +1036,8 @@ function createMindLsp() {
         return label.replace(/&/g, "&&");
     }
 
-    function prepareEditorList(current, action, supported, name) {
-        current.listOnConnect = null;
+    function prepareEditorAction(current, action, supported, name) {
+        current.actionOnConnect = null;
         if (current.stopping) {
             editor.message("Mind サーバーを停止しています。");
             return false;
@@ -1045,7 +1048,7 @@ function createMindLsp() {
         }
         current.preview = null;
         if (!current.ready) {
-            current.listOnConnect = { action: action, origin: captureEditorOrigin() };
+            current.actionOnConnect = { action: action, origin: captureEditorOrigin() };
             return false;
         }
         if (supported === false) {
@@ -1055,16 +1058,16 @@ function createMindLsp() {
         return true;
     }
 
-    function openListAfterConnect() {
+    function runAfterConnect() {
         var current = session;
-        if (!current || !current.ready || !current.listOnConnect) return;
-        var pending = current.listOnConnect;
-        current.listOnConnect = null;
+        if (!current || !current.ready || !current.actionOnConnect) return;
+        var pending = current.actionOnConnect;
+        current.actionOnConnect = null;
         if (isCurrent(current) && isUnchangedOrigin(pending.origin)) pending.action(current);
     }
 
     function complete(current) {
-        if (!prepareEditorList(current, complete, current.supportsCompletion, "補完")) return;
+        if (!prepareEditorAction(current, complete, current.supportsCompletion, "補完")) return;
         requestEditorList(current, "textDocument/completion", { context: { triggerKind: 1 } }, showCompletion);
     }
 
@@ -1121,7 +1124,7 @@ function createMindLsp() {
     }
 
     function references(current) {
-        if (!prepareEditorList(current, references, current.supportsReferences, "参照検索")) return;
+        if (!prepareEditorAction(current, references, current.supportsReferences, "参照検索")) return;
         requestEditorList(current, "textDocument/references", { context: { includeDeclaration: false } }, showReferences);
     }
 
@@ -1144,7 +1147,7 @@ function createMindLsp() {
     }
 
     function outline(current) {
-        if (!prepareEditorList(current, outline, current.supportsOutline, "アウトライン")) return;
+        if (!prepareEditorAction(current, outline, current.supportsOutline, "アウトライン")) return;
         requestEditorList(current, "textDocument/documentSymbol", {}, showOutline);
     }
 
@@ -1174,7 +1177,7 @@ function createMindLsp() {
             editor.message("Mind サーバーを停止しています。");
             return;
         }
-        current.listOnConnect = null;
+        current.actionOnConnect = null;
         current.preview = captureEditorOrigin();
         if (current.ready) requestDefinitionPreview(current);
     }
@@ -1406,6 +1409,7 @@ function createMindLsp() {
     }
 
     function rename(current) {
+        if (!prepareEditorAction(current, rename, current.preparesRename, "名前の変更")) return;
         if (!sync(current)) return;
         var operation = {
             version: current.version,
@@ -1652,7 +1656,7 @@ function createMindLsp() {
 
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
-        applyJump: applyJump, showEditorList: showEditorList, openListAfterConnect: openListAfterConnect,
+        applyJump: applyJump, showEditorList: showEditorList, runAfterConnect: runAfterConnect,
         prepareDiagnosticJump: prepareDiagnosticJump,
         showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
