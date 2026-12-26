@@ -188,7 +188,7 @@ node packages/mind-language-server/dist/cli.js --stdio
 
 `@types/vscode` は `engines.vscode` の下限と同じ **1.91.0** に固定しています。対応下限を引き上げる場合は、両方を同じ PR で更新します。
 
-`vscode-languageclient` 12.0.0 と `vscode-languageserver` 11.0.2 は共通の LSP プロトコル 3.18.7 と JSON-RPC 10.0.2 を使います。クライアントの glob パターン検証は `minimatch` 11 に対応しています。`minimatch` 10 系を要求する `@vscode/vsce` 4.1.1 には `11.0.13` の override を適用しています。[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+`vscode-languageclient` 12.0.0 と `vscode-languageserver` 11.0.2 は共通の LSP プロトコル 3.18.7 と JSON-RPC 10.0.2 を使います。クライアントの glob パターン検証は `minimatch` 11 に対応しています。`minimatch` 10 系を要求する `@vscode/vsce` 4.1.1 には `11.0.27` の override を適用しています。[GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)
 
 GitHub Actions の [Test](.github/workflows/test.yml) は Ubuntu 26.04 上で動きます。PR・マージキュー・`main` への push・手動実行で `npm run typecheck` と `npm test` を実行し、配布用バンドルが起動するかも確かめます。Node.js は `engines.node` の下限（26.15.1）と 26 系列の最新の 2 つです。Mind の配布物と Docker は使わないので、公式サンプルと実コンパイラを使うテストは飛ばします。
 
