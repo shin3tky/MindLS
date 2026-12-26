@@ -1,7 +1,7 @@
 hidemaru-mind  更新履歴
 ======================
 
-[未リリース]
+[0.3.4]
 ・hidemaru-mind-definition.mac と hidemaru-mind-rename.mac を追加しました。
   割り当てたキーを1回押すと、未接続の場合も Language Server に接続してから
   定義へ移動するか、名前の変更の入力欄を開きます。
