@@ -16,6 +16,10 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 - `主ソース.src` では、展開先の設定で Mind 9 の保存時検査を有効にし、検証用スクリプトから同梱の Language Server に `didOpen` に続けて `didSave` を送りました。初回の一覧には主ソースの診断が表示されました。Esc で閉じ、検査完了後に Ctrl+Shift+F8 で開き直すと、`[Mind 9]` と `副 ソース #1.src` の2行2文字目の診断も表示されました。
 - 副ソースの診断を選んで Enter を押すと、秀丸がそのファイルを開き、2行目の全角空白に続く未定義語 `まったく存在しない単語` の先頭へ移動しました。バックタグジャンプで `主ソース.src` の1行目先頭に戻りました。
 
+### 公開 ZIP の再ダウンロード確認（2026-12-26）
+
+GitHub Releases の公開ダウンロード URL から `hidemaru-mind-0.3.3.zip` を認証なしで再ダウンロードし、HTTP 200 で 580,614 バイトを取得しました。取得した ZIP の SHA-256 `f1b81001fdd0f5559f469c032e9cf671c68f2f366039b55f1ae04fede906794d` は、公開前に検証した ZIP と一致しました。[公開 ZIP をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.3/hidemaru-mind-0.3.3.zip)
+
 ## 0.3.2 の配布パッケージ（2026-12-25）
 
 `main` の `dd59bd2`（PR #75 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.2.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `1ba5f0b02c752d5a0830aeaa192ea0a496bdb13874011c5c8280c743d182d9c2` で一致しました。日本語と空白を含むフォルダーに展開し、全32ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.2` であることを確認しました。
