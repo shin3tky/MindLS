@@ -238,7 +238,9 @@ node tools/extract-samples.ts
 
 ### 秀丸エディタ用の ZIP を作る
 
-公開版 0.3.3 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.3.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.3/hidemaru-mind-0.3.3.zip)
+公開版 0.3.4 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.4.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.4/hidemaru-mind-0.3.4.zip)
+
+0.3.4 では、定義ジャンプと名前の変更をショートカットから直接実行できます。秀丸の［マクロ登録…］で `hidemaru-mind-definition.mac` に **F12**、`hidemaru-mind-rename.mac` に **F2** などの空きキーを割り当てます。保存済みの `.src` または `.mnd` で単語にカーソルを置いてキーを1回押すと、未接続の場合も Language Server に接続してから定義へ移動するか、名前の入力欄が開きます。名前を確定すると同じファイル内の定義と参照が更新され、**Ctrl+Z** 1回でまとめて取り消せます。[定義ジャンプと名前変更の使い方](packages/hidemaru-mind/README.md#定義ジャンプと名前の変更をショートカットで使う)
 
 0.3.3 では、診断一覧をショートカットから直接開き、選んだ診断の行と桁へ移動できます。秀丸の［マクロ登録…］で `hidemaru-mind-diagnostics.mac` に **Ctrl+Shift+F8** などの空きキーを割り当てます。保存済みの `.src` または `.mnd` でキーを1回押すと、未接続の場合も Language Server に接続してから一覧が開きます。上下キーで診断を選び、**Enter** を押して移動します。Mind 9 の保存時検査で副ソースの診断を選ぶと、そのファイルを開いて該当箇所へ移動します。[診断一覧の使い方](packages/hidemaru-mind/README.md#診断一覧から移動する)
 
