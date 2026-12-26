@@ -42,6 +42,7 @@ function createMindLsp() {
         if (event === 0) {
             if (action === "preview-definition") directAction = previewDefinition;
             if (action === "complete") directAction = complete;
+            if (action === "diagnostics") directAction = showDiagnostics;
             if (action === "references") directAction = references;
             if (action === "outline") directAction = outline;
         }
@@ -634,7 +635,7 @@ function createMindLsp() {
             options.library = hidemaru.getVar("$mindls_compiler_library") || "file";
         }
         var current = {
-            path: path, uri: uri, version: 0, updateCount: -1, nextId: 1, pending: {},
+            path: path, uri: uri, directory: directory, version: 0, updateCount: -1, nextId: 1, pending: {},
             diagnostics: [], diagnosticVersion: 0, savePending: saved, stderr: "",
             dark: editor.darkmode() & 1
         };
@@ -780,6 +781,11 @@ function createMindLsp() {
         if (!isCurrent(current) || params.uri !== current.uri || params.version !== current.version) return;
         current.diagnostics = params.diagnostics;
         current.diagnosticVersion = params.version;
+        var operation = current.editorList;
+        if (operation && operation.show === showDiagnosticItems && operation.version === current.version && !operation.response) {
+            operation.response = {};
+            post("showEditorList");
+        }
         var items = [];
         for (var i = 0; i < params.diagnostics.length; i++) {
             var item = params.diagnostics[i];
@@ -860,20 +866,65 @@ function createMindLsp() {
     }
 
     function showDiagnostics(current) {
-        if (!isCurrent(current) || current.diagnosticVersion !== current.version) {
-            editor.message("診断を更新しています。");
+        if (!prepareEditorList(current, showDiagnostics)) return;
+        var operation = beginEditorList(current, showDiagnosticItems);
+        // 初回接続時や編集直後は、同じ文書バージョンの診断が届くまで待つ。
+        if (!operation || current.diagnosticVersion !== operation.version) return;
+        operation.response = {};
+        showEditorList();
+    }
+
+    function showDiagnosticItems(current, operation) {
+        // 表示直前の診断を使う。保存時の検査結果が同じバージョンで届くことがある。
+        var diagnostics = current.diagnostics;
+        var items = [];
+        for (var i = 0; i < diagnostics.length; i++) {
+            var diagnostic = diagnostics[i];
+            var source = diagnostic.source === compilerSource ? "[Mind 9] " : "";
+            var target = diagnostic.range.start;
+            var message = diagnostic.message;
+            var path = null;
+            // 副ソースの診断はメインの先頭に付くため、実際の位置を関連情報から取る。
+            var related = diagnostic.source === compilerSource && diagnostic.relatedInformation && diagnostic.relatedInformation[0];
+            if (related) {
+                var location = related.location;
+                if (location && location.range && location.range.start) {
+                    path = filePath(location.uri);
+                    target = location.range.start;
+                    if (path) message = path.slice(path.lastIndexOf("\\") + 1) + " " + related.message;
+                }
+            }
+            items.push({
+                label: source + (target.line + 1) + " 行 " + (target.character + 1) + " 文字目  " + menuLabel(message),
+                target: target, path: path, secondary: !!related
+            });
+        }
+        var item = selectEditorListItem(current, operation, items, "診断はありません。");
+        if (!item || current.diagnostics !== diagnostics) return;
+        if (!item.secondary) {
+            jumpTo(item.target);
             return;
         }
-        var lines = [];
-        for (var i = 0; i < current.diagnostics.length && i < 20; i++) {
-            var diagnostic = current.diagnostics[i];
-            var source = diagnostic.source === compilerSource ? "[Mind 9] " : "";
-            lines.push(source + (diagnostic.range.start.line + 1) + " 行: " + diagnostic.message);
+        if (!item.path) {
+            editor.message("副ソースのファイル名を確認できませんでした。");
+            return;
         }
-        if (current.diagnostics.length > lines.length) {
-            lines.push("ほか " + (current.diagnostics.length - lines.length) + " 件");
+        current.diagnosticJump = { item: item, origin: captureEditorOrigin(), diagnostics: diagnostics };
+        if (hidemaru.postExecMacroFile(current.directory + "\\hidemaru-mind-diagnostic-jump.mac") === 0) {
+            current.diagnosticJump = null;
+            editor.message("副ソースへのジャンプを開始できませんでした。");
         }
-        editor.message(lines.length ? lines.join("\r\n") : "診断はありません。");
+    }
+
+    function prepareDiagnosticJump() {
+        var current = session;
+        var jump = current && current.diagnosticJump;
+        if (!jump) return;
+        current.diagnosticJump = null;
+        if (!isCurrent(current) || !isUnchangedOrigin(jump.origin) || current.diagnostics !== jump.diagnostics) return;
+        hidemaru.setVar("$mindls_target", jump.item.path);
+        hidemaru.setVar("#mindls_column", jump.item.target.character);
+        hidemaru.setVar("#mindls_line", jump.item.target.line + 1);
     }
 
     function definition(current) {
@@ -909,13 +960,19 @@ function createMindLsp() {
         editor.moveto_wcs(target.character, target.line + 1);
     }
 
-    function requestEditorList(current, method, params, show) {
-        if (!sync(current)) return;
+    function beginEditorList(current, show) {
+        if (!sync(current)) return null;
         var position = { line: editor.lineno() - 1, character: editor.column_wcs() };
-        params.textDocument = { uri: current.uri };
-        if (method !== "textDocument/documentSymbol") params.position = position;
         var operation = { version: current.version, position: position, show: show };
         current.editorList = operation;
+        return operation;
+    }
+
+    function requestEditorList(current, method, params, show) {
+        var operation = beginEditorList(current, show);
+        if (!operation) return;
+        params.textDocument = { uri: current.uri };
+        if (method !== "textDocument/documentSymbol") params.position = operation.position;
         request(current, method, params, function (result, error) {
             if (current.editorList !== operation || !isCurrent(current) || current.version !== operation.version) return;
             operation.response = { result: result, error: error };
@@ -991,7 +1048,7 @@ function createMindLsp() {
             current.listOnConnect = { action: action, origin: captureEditorOrigin() };
             return false;
         }
-        if (!supported) {
+        if (supported === false) {
             editor.message("接続中の Mind サーバーは" + name + "に対応していません。");
             return false;
         }
@@ -1560,6 +1617,20 @@ function createMindLsp() {
         hidemaru.postExecMacroMemory('jsmode @"JScript\\hidemaru_mind"; js { mindLsp.' + method + '(); }');
     }
 
+    function filePath(uri) {
+        if (typeof uri !== "string" || !/^file:\/\//i.test(uri) || /[?#]|%2f|%5c/i.test(uri)) return null;
+        var path;
+        try {
+            path = decodeURIComponent(uri.slice(7)).replace(/\//g, "\\");
+        } catch (error) {
+            return null;
+        }
+        if (/[\x00-\x1f"*?<>|]/.test(path)) return null;
+        if (/^\\[a-z]:\\/i.test(path)) return path.slice(1);
+        if (/^[^\\:]+\\[^\\:]+\\/.test(path)) return "\\\\" + path;
+        return null;
+    }
+
     function fileUri(path) {
         var parts = path.replace(/\\/g, "/").split("/");
         var prefix;
@@ -1582,6 +1653,7 @@ function createMindLsp() {
     return {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
         applyJump: applyJump, showEditorList: showEditorList, openListAfterConnect: openListAfterConnect,
+        prepareDiagnosticJump: prepareDiagnosticJump,
         showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }

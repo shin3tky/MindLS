@@ -58,6 +58,8 @@ try {
   for (const name of [
     'hidemaru-mind.mac',
     'hidemaru-mind-complete.mac',
+    'hidemaru-mind-diagnostics.mac',
+    'hidemaru-mind-diagnostic-jump.mac',
     'hidemaru-mind-references.mac',
     'hidemaru-mind-outline.mac',
     'hidemaru-mind-preview-definition.mac',
