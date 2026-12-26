@@ -7,6 +7,7 @@
 
 ### 秀丸エディタ向け
 
+- `hidemaru-mind` 0.3.4 では、`hidemaru-mind-definition.mac` と `hidemaru-mind-rename.mac` に割り当てたキーで定義へ移動したり、名前の変更欄を開いたりできる。未接続の場合も1回のキー操作で接続してから実行する。名前の変更は Ctrl+Z で一括して取り消せる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.3 では、`hidemaru-mind-diagnostics.mac` に割り当てたキーで診断一覧を直接開ける。診断を選んで Enter を押すと該当箇所へ移動する。Mind 9 の保存時検査で副ソースに診断が出た場合は、そのファイルを開いて該当箇所へ移動する。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.2 では、`hidemaru-mind-references.mac` と `hidemaru-mind-outline.mac` に割り当てたキーで参照一覧とアウトラインを直接開ける。未接続の場合も1回のキー操作で接続してから一覧を表示し、選んだ項目へ移動できる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.1 では、`hidemaru-mind-complete.mac` に割り当てたキーで補完候補を直接開ける。Language Server に未接続の場合も、1回のキー操作で接続してから候補を表示する。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
