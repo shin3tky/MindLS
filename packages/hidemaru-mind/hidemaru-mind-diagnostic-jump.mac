@@ -1,0 +1,22 @@
+hidemaruversion "9.30.0";
+
+// js{} の外で副ソースを開き、切り替え先でカーソルを移動する。
+$mindls_target = "";
+jsmode @"JScript\hidemaru_mind";
+js { mindLsp.prepareDiagnosticJump(); }
+if ($mindls_target == "") endmacro;
+
+#window = findhidemaru($mindls_target);
+if (#window < 0 && existfile($mindls_target) == 0) {
+    message "副ソースが見つかりません。\n" + $mindls_target;
+    endmacro;
+}
+savebacktagjump;
+if (#window < 0) {
+    openfile $mindls_target;
+} else {
+    setactivehidemaru #window;
+}
+if (!result) endmacro;
+moveto_wcs #mindls_column, #mindls_line;
+endmacro;
