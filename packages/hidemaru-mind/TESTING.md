@@ -16,6 +16,10 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 - `名前変更確認.src` の6行目の `記録し` で F2 を1回押すと、接続後に新しい名前の入力欄が開きました。`保存する` と入力して Enter を押すと、1行目の定義と6・7行目の呼び出しがそれぞれ `保存するとは`、`保存し`、`保存する` に変わりました。2行目の文字列 `「記録」` はそのままでした。
 - Ctrl+Z を1回押すと、定義と呼び出しの3か所がまとめて元に戻り、秀丸のタイトルバーから更新表示が消えました。
 
+### 公開 ZIP の再ダウンロード確認（2026-12-26）
+
+GitHub Releases の公開ダウンロード URL から `hidemaru-mind-0.3.4.zip` を認証なしで再ダウンロードし、HTTP 200 で 581,713 バイトを取得しました。取得した ZIP の SHA-256 `7d15801b528ecc4e21b83ed08ddd7b422194f519f54b0c2fda1e8d7ce5376e63` は、公開前に検証した ZIP と一致しました。[公開 ZIP をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.4/hidemaru-mind-0.3.4.zip)
+
 ## 0.3.3 の配布パッケージ（2026-12-26）
 
 `main` の `e977687`（PR #78 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.3.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `f1b81001fdd0f5559f469c032e9cf671c68f2f366039b55f1ae04fede906794d` で一致しました。日本語と空白を含むフォルダーに展開し、全34ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.3` であることを確認しました。
