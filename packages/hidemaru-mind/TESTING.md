@@ -16,6 +16,10 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 - `回数.src` の `回数` の直後で「回数指定」の「回数を指定した繰り返し」を選ぶと、`回数` が選択されました。`１０１` を入力して Tab で `処理` へ移動し、`数値表示し` を入力して Tab を押すと `繰り返す` の直後に移動しました。
 - 接続済みの状態で同じ定型文を挿入して Esc を押すと、本文を残して選択が解除され、次の Tab は通常の入力になりました。
 
+### 公開 ZIP の再ダウンロード確認（2026-12-28）
+
+GitHub Releases の公開ダウンロード URL から `hidemaru-mind-0.3.5.zip` を認証なしで再ダウンロードし、HTTP 200 で 583,219 バイトを取得しました。取得した ZIP の SHA-256 `dde504fc06a0e91cda704c1dcd3c6568e07d772941f78b125e6cc6f465afa3ff` は、公開前に検証した ZIP と一致しました。[公開 ZIP をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
+
 ## 0.3.4 の配布パッケージ（2026-12-26）
 
 `main` の `011e2f6`（PR #83 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.4.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `7d15801b528ecc4e21b83ed08ddd7b422194f519f54b0c2fda1e8d7ce5376e63` で一致しました。日本語と空白を含むフォルダーに展開し、全36ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.4` であることを確認しました。
