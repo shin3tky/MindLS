@@ -7,7 +7,7 @@
 
 Windows の秀丸エディタ向けには、同じ Language Server に接続するクライアントがあります。[hidemaru-mind の導入と使い方](packages/hidemaru-mind/README.md)
 
-0.3.1 では、Windows 上のネイティブな Mind 9 で、保存時のコンパイルチェックとビルド・実行ができるようになりました。macOS と Linux では Mind-Docker の Mind 8 for Linux を使います。[0.3.1 の変更履歴](CHANGELOG.md#031---2026-12-15)
+vscode-mind 0.3.2 では、引数と標準入力ファイルの指定をソースごとに保存して、同じ設定で繰り返し実行できます。Windows では秀丸エディタの hidemaru-mind と設定 JSON を共有できます。[0.3.2 の変更履歴](CHANGELOG.md#032---2026-12-28)
 
 ## VS Code で使う
 
@@ -30,6 +30,12 @@ Mind のソースがあるフォルダーを開きます。Shift_JIS や EUC-JP 
 
 編集用の辞書を指定する場合は `mind.distribution` を使います。アップグレード後に OS に合わせて辞書を選ぶには、既存の指定を `auto` に変更します。
 
+### ソースごとに実行設定を保存する
+
+信頼済みワークスペースで `.src` を開き、コマンドパレットまたはエディターの右クリックメニューから **`Mind: 実行設定を編集`** を選びます。引数を JSON の文字列配列で入力し、標準入力ファイルを選ぶと、`hello.src` の場合は同じフォルダーの `hello.src.hidemaru-mind.json` に保存します。
+
+**`Mind: ビルドして実行（保存済み設定）`** を選ぶと、この JSON を読み込んで実行します。標準入力を指定しなければプログラムは EOF を受け取ります。秀丸で保存した設定も使えます。VS Code で指定できる入力ファイルは、ソースフォルダー内の UTF-8 ファイルです。[実行設定の保存と再利用](packages/vscode-mind/README.md#ソースごとに実行設定を保存する)
+
 ### 複数ファイルをビルドして実行する
 
 `メイン` を定義する `.src`（メインソース）と副ソースを同じフォルダーに置きます。メインソースに `"part.src"を　コンパイル。` の形式で副ソースを列挙し、そのファイルを開いて **`Mind: ビルドして実行`** を選びます。
@@ -40,7 +46,7 @@ Mind 8 では副ソース内の `コンパイル` 指示はエラーになりま
 
 Node.js **26.15.1 以上**と npm を使います。開発と配布物のビルドの基準は Node.js **26.15.1** です。[Node.js 26.15.1 の公式ダウンロード](https://nodejs.org/ja/download/archive/v26.15.1)
 
-拡張機能を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.0 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
+拡張機能を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.1.2 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
 
 ```sh
 npm ci
@@ -125,7 +131,7 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 
 VS Code で `examples/kidoairaku.src` を開き、エディター右上の ▶ またはコマンドパレットの **`Mind: ビルドして実行`** を選びます。[VS Code でのビルド・実行手順](packages/vscode-mind/README.md#ビルドして実行する)
 
-32×32 の初期配置を読み込むには、ワークスペースの設定で `mind.run.arguments` を `["32", "32", "100", "50"]`、`mind.run.inputFile` を `kidoairaku.txt` に設定してから実行します。
+32×32 の初期配置で繰り返し実行するには、**`Mind: 実行設定を編集`** で `["32", "32", "100", "50"]` を入力し、`examples/kidoairaku.txt` を選びます。以降は **`Mind: ビルドして実行（保存済み設定）`** を選びます。通常の実行で同じ初期配置を使う場合は、ワークスペースの設定で `mind.run.arguments` に同じ配列を、`mind.run.inputFile` に `kidoairaku.txt` を指定します。
 
 Mind-Docker のシェルから同じ初期配置で実行する場合は、`examples` フォルダーで次のコマンドを使います。
 
@@ -246,7 +252,7 @@ node tools/extract-samples.ts
 
 0.3.3 では、診断一覧をショートカットから直接開き、選んだ診断の行と桁へ移動できます。秀丸の［マクロ登録…］で `hidemaru-mind-diagnostics.mac` に **Ctrl+Shift+F8** などの空きキーを割り当てます。保存済みの `.src` または `.mnd` でキーを1回押すと、未接続の場合も Language Server に接続してから一覧が開きます。上下キーで診断を選び、**Enter** を押して移動します。Mind 9 の保存時検査で副ソースの診断を選ぶと、そのファイルを開いて該当箇所へ移動します。[診断一覧の使い方](packages/hidemaru-mind/README.md#診断一覧から移動する)
 
-0.3.2 では、参照検索とアウトラインの一覧をショートカットから直接開けます。秀丸の［マクロ登録…］で、`hidemaru-mind-references.mac` に **Shift+F12**、`hidemaru-mind-outline.mac` に **Ctrl+Shift+O** などの空きキーを割り当てます。Language Server に未接続の場合も、キーを1回押すと接続後に一覧が開きます。項目を選んで **Enter** を押すと、参照箇所や定義名へ移動します。[参照検索とアウトラインの使い方](packages/hidemaru-mind/README.md#ショートカットで参照検索とアウトラインを開く)
+hidemaru-mind 0.3.2 では、参照検索とアウトラインの一覧をショートカットから直接開けます。秀丸の［マクロ登録…］で、`hidemaru-mind-references.mac` に **Shift+F12**、`hidemaru-mind-outline.mac` に **Ctrl+Shift+O** などの空きキーを割り当てます。Language Server に未接続の場合も、キーを1回押すと接続後に一覧が開きます。項目を選んで **Enter** を押すと、参照箇所や定義名へ移動します。[参照検索とアウトラインの使い方](packages/hidemaru-mind/README.md#ショートカットで参照検索とアウトラインを開く)
 
 補完候補を直接開くには、同梱の `hidemaru-mind-complete.mac` を **Ctrl+Space** などの空きキーに割り当てます。未接続の場合も、キーを1回押すと接続後に候補が開きます。[補完ショートカットの使い方](packages/hidemaru-mind/README.md#ショートカットで補完する)
 
@@ -263,20 +269,21 @@ npm test
 npm run package
 ```
 
-`npm run package` は `dist/vscode-mind-0.3.1.vsix` を生成します。拡張機能、Language Server、Windows 用の実行タスクのバンドルに加え、配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。上の `npm run bundle` で作ったバンドルは、直後の `npm test` で使います。
+`npm run package` は `dist/vscode-mind-0.3.2.vsix` を生成します。拡張機能、Language Server、Windows 用の実行タスクのバンドルに加え、配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。上の `npm run bundle` で作ったバンドルは、直後の `npm test` で使います。
 
 VSIX を VS Code にインストールし、サンプルで動作を確認します。
 
 ```sh
-code --install-extension dist/vscode-mind-0.3.1.vsix
+code --install-extension dist/vscode-mind-0.3.2.vsix
 ```
 
 ### リリース前の確認
 
 1. `packages/vscode-mind/package.json` と `package-lock.json` の拡張機能のバージョンをそろえます。
-2. ルートと `packages/vscode-mind/` の CHANGELOG を同じ内容にそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
+2. ルートと `packages/vscode-mind/` の CHANGELOG で VS Code 拡張と Language Server の変更内容をそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
 3. VSIX のマニフェストと、同梱される `readme.md`、`changelog.md`、辞書、バンドルを確認します。
-4. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.3.1 の場合は `v0.3.1`）を付けて push します。
+4. `kidoairaku.src` で引数と標準入力を保存し、保存済み設定で実行します。Windows では秀丸で保存した設定を VS Code で使い、逆方向でも同じ引数と入力が渡ることを確認します。
+5. リリースブランチの変更を `main` に取り込んだ後、リリースコミットにタグ（0.3.2 の場合は `v0.3.2`）を付けて push します。
 
 ### Marketplace に公開する
 
@@ -285,7 +292,7 @@ code --install-extension dist/vscode-mind-0.3.1.vsix
 動作確認済みの VSIX は、パブリッシャー管理画面からアップロードできます。CLI を使う場合は、公開用の認証を設定したうえで `--packagePath` に確認済みのファイルを指定します。
 
 ```sh
-npx vsce publish --packagePath dist/vscode-mind-0.3.1.vsix
+npx vsce publish --packagePath dist/vscode-mind-0.3.2.vsix
 ```
 
 現在のソースからパッケージを生成して公開する場合は `npm run release` を使います。

@@ -2,7 +2,9 @@
 
 日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）を VS Code で編集するための拡張機能です。**VS Code 1.91.0 以上**で動作します。構文ハイライトや診断などの標準機能は Mind の配布物や Docker なしで使えます。
 
-0.3.1 から、Windows ではネイティブの Mind 9 で保存時のチェックとビルド・実行ができます。macOS・Linux では Mind-Docker の Mind 8 for Linux を使います。[0.3.1 の変更履歴](CHANGELOG.md#031---2026-12-15)
+0.3.2 では、引数と標準入力ファイルの指定を `.src` ごとに保存して、同じ設定で繰り返し実行できます。Windows では秀丸エディタの hidemaru-mind と設定 JSON を共有できます。[0.3.2 の変更履歴](CHANGELOG.md#032---2026-12-28)
+
+Windows ではネイティブの Mind 9 で保存時のチェックとビルド・実行ができます。macOS・Linux では Mind-Docker の Mind 8 for Linux を使います。
 
 ## はじめに
 
@@ -117,7 +119,7 @@ Windows 版では、元のソースフォルダーを作業ディレクトリと
 
 Docker 版では、ソースに UTF-8 と EUC-JP を使えます。ファイル名の `.src` より前には半角英数字、`_`、`-` を使い、先頭には半角英数字か `_` を指定します。ソースフォルダーは読み取り専用でマウントされ、生成物は実行後にコンテナとともに削除されます。拡張機能はローカルの `linux/amd64` イメージを確認し、その ID で起動します。既定のイメージは `mind-docker:8.0.08` です。
 
-`mind.run.arguments` と `mind.run.inputFile` で、引数と標準入力を指定できます。入力ファイルは UTF-8 で保存し、ソースフォルダーからの相対パスを指定します。例えば、リポジトリにある `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
+エディター右上の ▶ と **`Mind: ビルドして実行`** は、`mind.run.arguments` と `mind.run.inputFile` を使います。入力ファイルは UTF-8 で保存し、ソースフォルダーからの相対パスを指定します。空欄ならターミナルから入力できます。例えば、リポジトリにある `examples/kidoairaku.src` を外部の初期配置で実行する場合は、次のように設定します。
 
 ```json
 {
@@ -147,8 +149,6 @@ Docker 版では、ソースに UTF-8 と EUC-JP を使えます。ファイル�
 Windows では [hidemaru-mind](https://github.com/shin3tky/MindLS/tree/main/packages/hidemaru-mind) と同じ JSON を使えます。秀丸で保存した設定は VS Code の保存済み実行で、VS Code で保存した設定は秀丸の **Mind 9 でビルドして実行（保存済み設定）** で使えます。ソースを移動する場合は、設定 JSON と入力ファイルも同じ相対位置に移動してください。
 
 VS Code では、標準入力にソースフォルダー内の UTF-8 ファイルを相対パスで指定します。秀丸で保存した絶対パスや、リンク先がフォルダー外にあるファイルは再選択が必要です。入力ファイルが見つからない場合も、**選び直して保存・実行**、**今回だけ標準入力なしで実行**、**中止** から選べます。引数の上限は `mind.run.arguments` と同じです。
-
-エディター右上の ▶ と **`Mind: ビルドして実行`** は、`mind.run.arguments` と `mind.run.inputFile` を使います。こちらは入力ファイルが空欄ならターミナルから入力できます。
 
 ### 複数ファイルをビルドして実行する
 

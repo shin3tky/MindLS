@@ -5,11 +5,27 @@
 
 ## [未リリース]
 
+## [0.3.2] - 2026-12-28
+
 ### 追加
 
-- **`Mind: 実行設定を編集`** と **`Mind: ビルドして実行（保存済み設定）`** を追加した。
-  引数と標準入力ファイルをソースごとに保存し、秀丸の `.src.hidemaru-mind.json` と共有できる。
-  保存済み設定で入力ファイルが空欄なら標準入力を閉じる。
+- **`Mind: 実行設定を編集`** で、プログラムの引数と標準入力ファイルのパスを `.src` ごとに保存できる。
+  例えば `hello.src` の設定は、同じフォルダーの `hello.src.hidemaru-mind.json` に保存する。
+- **`Mind: ビルドして実行（保存済み設定）`** は、実行のたびに設定 JSON を読み込む。
+  Windows 版 Mind 9 と Mind-Docker に対応し、入力ファイルが空欄のときは標準入力を閉じる。
+- Windows では、VS Code と秀丸エディタの hidemaru-mind で同じ設定 JSON を使える。
+  VS Code ではソースフォルダー内の入力ファイルを相対パスで指定する。
+  入力ファイルが見つからない場合は、選び直して保存するか、今回だけ標準入力なしで実行できる。
+
+### 修正
+
+- Language Server は、クライアントが設定変更通知の動的登録に対応しているときだけ登録を要求する。
+  登録を拒否された場合も初期設定で動作を続ける。
+
+### 開発環境
+
+- 開発と配布物のビルドに使う Node.js の下限を 26.15.1 に引き上げ、TypeScript を 7.1.2 に更新した。
+- 配布ツールが使う `minimatch` の固定バージョンを 11.0.27 に、開発用の `parse5` を 8.1.1 に更新した。
 
 ## [0.3.1] - 2026-12-15
 
@@ -341,7 +357,8 @@ Mind のソースを VS Code で書くための最初の版です。Mind の配�
   （Linux 版は EUC-JP、Windows 版は Shift_JIS）
 - `Mind: Language Server を再起動する`
 
-[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.3.1...HEAD
+[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/shin3tky/MindLS/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/shin3tky/MindLS/compare/v0.2.2...v0.3.1
 [0.2.2]: https://github.com/shin3tky/MindLS/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/shin3tky/MindLS/compare/v0.1.6...v0.2.1

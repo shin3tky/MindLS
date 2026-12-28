@@ -5,8 +5,31 @@
 
 ## [未リリース]
 
+## [0.3.2] - 2026-12-28
+
+### 追加
+
+- **`Mind: 実行設定を編集`** で、プログラムの引数と標準入力ファイルのパスを `.src` ごとに保存できる。
+  例えば `hello.src` の設定は、同じフォルダーの `hello.src.hidemaru-mind.json` に保存する。
+- **`Mind: ビルドして実行（保存済み設定）`** は、実行のたびに設定 JSON を読み込む。
+  Windows 版 Mind 9 と Mind-Docker に対応し、入力ファイルが空欄のときは標準入力を閉じる。
+- Windows では、VS Code と秀丸エディタの hidemaru-mind で同じ設定 JSON を使える。
+  VS Code ではソースフォルダー内の入力ファイルを相対パスで指定する。
+  入力ファイルが見つからない場合は、選び直して保存するか、今回だけ標準入力なしで実行できる。
+
+### 修正
+
+- Language Server は、クライアントが設定変更通知の動的登録に対応しているときだけ登録を要求する。
+  登録を拒否された場合も初期設定で動作を続ける。
+
+### 開発環境
+
+- 開発と配布物のビルドに使う Node.js の下限を 26.15.1 に引き上げ、TypeScript を 7.1.2 に更新した。
+- 配布ツールが使う `minimatch` の固定バージョンを 11.0.27 に、開発用の `parse5` を 8.1.1 に更新した。
+
 ### 秀丸エディタ向け
 
+- `hidemaru-mind` 0.3.5 では、補完で挿入した定型文の入力欄を Tab で順に移動できる。Esc で本文を残したまま移動を終了できる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.4 では、`hidemaru-mind-definition.mac` と `hidemaru-mind-rename.mac` に割り当てたキーで定義へ移動したり、名前の変更欄を開いたりできる。未接続の場合も1回のキー操作で接続してから実行する。名前の変更は Ctrl+Z で一括して取り消せる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.3 では、`hidemaru-mind-diagnostics.mac` に割り当てたキーで診断一覧を直接開ける。診断を選んで Enter を押すと該当箇所へ移動する。Mind 9 の保存時検査で副ソースに診断が出た場合は、そのファイルを開いて該当箇所へ移動する。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
 - `hidemaru-mind` 0.3.2 では、`hidemaru-mind-references.mac` と `hidemaru-mind-outline.mac` に割り当てたキーで参照一覧とアウトラインを直接開ける。未接続の場合も1回のキー操作で接続してから一覧を表示し、選んだ項目へ移動できる。[hidemaru-mind の更新履歴](packages/hidemaru-mind/CHANGELOG.txt)
@@ -343,7 +366,8 @@ Mind のソースを VS Code で書くための最初の版です。Mind の配�
   （Linux 版は EUC-JP、Windows 版は Shift_JIS）
 - `Mind: Language Server を再起動する`
 
-[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.3.1...HEAD
+[未リリース]: https://github.com/shin3tky/MindLS/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/shin3tky/MindLS/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/shin3tky/MindLS/compare/v0.2.2...v0.3.1
 [0.2.2]: https://github.com/shin3tky/MindLS/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/shin3tky/MindLS/compare/v0.1.6...v0.2.1
