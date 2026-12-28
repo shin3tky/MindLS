@@ -33,6 +33,8 @@ function createMindLsp() {
     var dialog = "";
     var pendingInputMenu;
     var mouseHoverEscapeCallback;
+    var snippetTabCallback;
+    var snippetEscapeCallback;
 
     function run(action) {
         var event = editor.event();
@@ -58,6 +60,7 @@ function createMindLsp() {
         if (session && session.path !== path) {
             dispose(session, true);
         }
+        if (session && event === 0) finishSnippet(session);
         if (!session) {
             start(path, saved);
         } else if (saved) {
@@ -728,6 +731,7 @@ function createMindLsp() {
             return;
         }
         sync(current);
+        if (current.snippet && !insideSnippetField(current.snippet)) finishSnippet(current);
         if (current.mouseHover) updateMouseHover(current);
         current.timer = hidemaru.setTimeout(function () { watch(current); }, 300);
     }
@@ -743,6 +747,7 @@ function createMindLsp() {
         if (count !== current.updateCount) {
             var text = hidemaru.getTotalText();
             if (typeof text !== "string") return false;
+            if (current.snippet) updateSnippet(current, text);
             current.updateCount = count;
             current.version++;
             clearDiagnostics(current);
@@ -1108,19 +1113,154 @@ function createMindLsp() {
         var candidate = selectEditorListItem(current, operation, candidates, "補完候補はありません。");
         if (!candidate || editor.readonly() || editor.browsemode() || editor.selecting() || editor.multiselecting()) return;
         var start = candidate.edit.range.start.character;
+        var text = candidate.edit.newText;
+        var snippet = null;
+        if (candidate.snippet) {
+            var original = hidemaru.getTotalText();
+            if (typeof original !== "string") return;
+            snippet = expandSnippet(text, original, position.line, start, position.character);
+            text = snippet.text;
+        }
         if (start < position.character && !editor.setselectionrange({
             unit: "wcs", line1: position.line + 1, col1: start, line2: position.line + 1, col2: position.character
         })) return;
 
-        var text = candidate.edit.newText;
-        if (candidate.snippet) {
-            // 同梱サーバーの定型文は、既定値を入れたテキストとして展開する。
-            text = text.replace(/\$\{\d+:([^{}]*)\}|\$\d+/g, function (_, placeholder) {
-                return placeholder || "";
-            });
-        }
         insertWithUndo(text);
-        sync(current);
+        if (sync(current) && snippet && snippet.fields.length && hidemaru.getTotalText() === snippet.document) {
+            startSnippet(current, snippet);
+        }
+    }
+
+    function expandSnippet(template, original, line, start, end) {
+        // getTotalText の改行は CRLF。入力欄の位置は UTF-16 の文字数で保持する。
+        var lineStart = 0;
+        for (var i = 0; i < line; i++) lineStart = original.indexOf("\r\n", lineStart) + 2;
+        var offset = lineStart + start;
+        var fields = [];
+        var text = "";
+        var last = 0;
+        var pattern = /\$\{(\d+):([^{}]*)\}|\$(\d+)/g;
+        var match;
+        template = template.replace(/\r?\n/g, "\r\n");
+        while ((match = pattern.exec(template)) !== null) {
+            text += template.slice(last, match.index);
+            var fieldStart = offset + text.length;
+            text += match[2] || "";
+            fields.push({ number: Number(match[1] || match[3]), start: fieldStart, end: offset + text.length });
+            last = pattern.lastIndex;
+        }
+        text += template.slice(last);
+        // $0 は入力欄の番号にかかわらず最後に移動する位置。
+        fields.sort(function (a, b) {
+            return (a.number || Infinity) - (b.number || Infinity);
+        });
+        if (fields.length && fields[fields.length - 1].number) {
+            var finalOffset = offset + text.length;
+            fields.push({ number: 0, start: finalOffset, end: finalOffset });
+        }
+        return {
+            text: text, fields: fields, index: 0, line: line, lineStart: lineStart,
+            document: original.slice(0, offset) + text + original.slice(lineStart + end)
+        };
+    }
+
+    function startSnippet(current, snippet) {
+        if (current.mouseHover && current.mouseHover.range) dismissMouseHover(current.mouseHover);
+        current.snippet = snippet;
+        if (!snippetTabCallback) snippetTabCallback = hidemaru.getFunctionId(function () { post("advanceSnippet"); });
+        if (!snippetEscapeCallback) snippetEscapeCallback = hidemaru.getFunctionId(function () { post("cancelSnippet"); });
+        snippet.tabHook = keyhook(0x09, snippetTabCallback);
+        snippet.escapeHook = keyhook(0x1B, snippetEscapeCallback);
+        selectSnippetField(current);
+    }
+
+    function finishSnippet(current) {
+        var snippet = current.snippet;
+        if (!snippet) return;
+        current.snippet = null;
+        if (snippet.tabHook) clearkeyhook(snippet.tabHook);
+        if (snippet.escapeHook) clearkeyhook(snippet.escapeHook);
+    }
+
+    function cancelSnippet() {
+        if (!session || !session.snippet) return;
+        finishSnippet(session);
+        editor.escapeselect();
+    }
+
+    function snippetPosition(snippet, offset) {
+        var lines = snippet.document.slice(snippet.lineStart, offset).split("\r\n");
+        return { line: snippet.line + lines.length, column: lines[lines.length - 1].length };
+    }
+
+    function selectSnippetField(current) {
+        var snippet = current.snippet;
+        var field = snippet.fields[snippet.index];
+        var start = snippetPosition(snippet, field.start);
+        // 選択中のまま moveto_wcs を呼ぶと、移動先まで選択が伸びる。
+        if (editor.selecting()) editor.escapeselect();
+        if (!field.number) {
+            finishSnippet(current);
+            editor.moveto_wcs(start.column, start.line);
+            return;
+        }
+        var end = snippetPosition(snippet, field.end);
+        snippet.start = start;
+        snippet.end = end;
+        if (field.start === field.end) {
+            editor.moveto_wcs(start.column, start.line);
+        } else if (!editor.setselectionrange({
+            unit: "wcs", line1: start.line, col1: start.column, line2: end.line, col2: end.column
+        })) {
+            finishSnippet(current);
+        }
+    }
+
+    function insideSnippetField(snippet) {
+        var line = editor.lineno();
+        var column = editor.column_wcs();
+        return line >= snippet.start.line && line <= snippet.end.line &&
+            (line !== snippet.start.line || column >= snippet.start.column) &&
+            (line !== snippet.end.line || column <= snippet.end.column);
+    }
+
+    function updateSnippet(current, text) {
+        var snippet = current.snippet;
+        var field = snippet.fields[snippet.index];
+        var previous = snippet.document;
+        var delta = text.length - previous.length;
+        // 入力欄の外が変わった場合は、古い位置で別の文字列を選択しない。
+        if (field.end + delta < field.start || text.slice(0, field.start) !== previous.slice(0, field.start) ||
+            text.slice(field.end + delta) !== previous.slice(field.end)) {
+            finishSnippet(current);
+            return;
+        }
+        for (var i = snippet.index + 1; i < snippet.fields.length; i++) {
+            var next = snippet.fields[i];
+            if (next.start >= field.end) {
+                next.start += delta;
+                next.end += delta;
+            }
+        }
+        field.end += delta;
+        snippet.document = text;
+        snippet.end = snippetPosition(snippet, field.end);
+    }
+
+    function advanceSnippet() {
+        var current = session;
+        if (!current || !current.snippet) return;
+        if (hidemaru.getFileFullPath() !== current.path) {
+            finishSnippet(current);
+            return;
+        }
+        if (!sync(current) || !current.snippet || !insideSnippetField(current.snippet) || editor.multiselecting()) {
+            finishSnippet(current);
+            editor.tab();
+            return;
+        }
+        current.snippet.index++;
+        selectSnippetField(current);
     }
 
     function references(current) {
@@ -1259,6 +1399,7 @@ function createMindLsp() {
     }
 
     function updateMouseHover(current) {
+        if (current.snippet) return;
         var hover = current.mouseHover;
         var position = mouseHoverPosition(hover.point);
         if (hover.escapedRange) {
@@ -1586,6 +1727,7 @@ function createMindLsp() {
 
     function stop(current) {
         current.stopping = true;
+        finishSnippet(current);
         stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         clearDiagnostics(current);
@@ -1600,6 +1742,7 @@ function createMindLsp() {
     function dispose(current, terminate) {
         if (session !== current) return;
         session = null;
+        finishSnippet(current);
         stopMouseHover(current);
         hidemaru.clearTimeout(current.timer);
         hidemaru.clearTimeout(current.deadline);
@@ -1658,6 +1801,7 @@ function createMindLsp() {
         run: run, runSaved: runSaved, resumeMissingInput: resumeMissingInput,
         applyJump: applyJump, showEditorList: showEditorList, runAfterConnect: runAfterConnect,
         prepareDiagnosticJump: prepareDiagnosticJump,
+        advanceSnippet: advanceSnippet, cancelSnippet: cancelSnippet,
         showDefinitionPreview: showDefinitionPreview,
         promptRename: promptRename, applyRename: applyRename,
         showError: function () { editor.message(dialog); }
