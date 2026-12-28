@@ -52,13 +52,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # npm test は pretest で配布用バンドルを生成し、その起動と辞書の読み込みも検証する。
       # Mind の配布物と Docker は使わない。公式サンプルと実コンパイラを使うテストは、無ければ自動で飛ばす
       - name: Test
         run: npm test
-
-      # .vsix に入る束ねた Language Server が起動し、辞書を読めるかを確かめる
-      # （packages/vscode-mind/test/bundle.test.ts は、バンドルがあるときだけ走る）
-      - name: Test bundle
-        run: |
-          npm run bundle
-          npx vitest run packages/vscode-mind/test/bundle.test.ts

@@ -57,11 +57,12 @@ npm test
 
 esbuild と Vitest の依存先である Rolldown は、OS と CPU アーキテクチャに応じたネイティブパッケージを使います。macOS と Linux（WSL2 やコンテナを含む）などを切り替える場合は、実行する環境で `npm ci` を実行して `node_modules` を用意してください。
 
-Windows で実コンパイラを使うテストも実行するには、PowerShell で `TEST_MIND9_HOME` に Mind 9 のフォルダーを設定します。配布用バンドルの実行テストも対象にするため、先にバンドルを作成します。
+`npm test` は毎回、テストの前に `npm run bundle` を実行して配布用バンドルを再生成します。
+
+Windows で実コンパイラを使うテストも実行するには、PowerShell で `TEST_MIND9_HOME` に Mind 9 のフォルダーを設定します。
 
 ```powershell
 $env:TEST_MIND9_HOME = 'D:\Mind9'
-npm run bundle
 npm test
 ```
 
@@ -264,12 +265,11 @@ Mind の操作メニューからは、手動補完、同じファイル内の参
 
 ```sh
 npm run typecheck
-npm run bundle
 npm test
 npm run package
 ```
 
-`npm run package` は `dist/vscode-mind-0.3.2.vsix` を生成します。拡張機能、Language Server、Windows 用の実行タスクのバンドルに加え、配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。上の `npm run bundle` で作ったバンドルは、直後の `npm test` で使います。
+`npm run package` は `dist/vscode-mind-0.3.2.vsix` を生成します。拡張機能、Language Server、Windows 用の実行タスクのバンドルに加え、配布物の定義 `extension/dist/distributions.json` と辞書 `extension/dist/stdlib/` を同梱します。
 
 VSIX を VS Code にインストールし、サンプルで動作を確認します。
 
