@@ -12,6 +12,7 @@
       "default": "./dist/index.js"
     },
     "./backend": "./dist/backend.js",
+    "./run-options": "./dist/run-options.js",
     "./windows-run": "./dist/windows-run.js"
   },
   "files": [

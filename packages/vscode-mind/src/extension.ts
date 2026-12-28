@@ -16,7 +16,7 @@ import {
   type ServerOptions,
 } from 'vscode-languageclient/node';
 
-import { runActiveSource } from './run.ts';
+import { editRunOptions, runActiveSource, runSavedSource } from './run.ts';
 
 let client: LanguageClient | undefined;
 
@@ -163,6 +163,8 @@ export function activate(context: vscode.ExtensionContext): void {
       void client?.sendNotification('mind/workspaceTrusted');
     }),
     vscode.commands.registerCommand('mind.runSource', runActiveSource),
+    vscode.commands.registerCommand('mind.runSavedSource', runSavedSource),
+    vscode.commands.registerCommand('mind.editRunOptions', editRunOptions),
     vscode.commands.registerCommand('mind.configureWorkspace', () => {
       void configureWorkspace();
     }),

@@ -1,13 +1,13 @@
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { delimiter, join, sep } from 'node:path';
+import { delimiter, join, resolve, sep } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { runInNewContext } from 'node:vm';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runActiveSource } from '../src/run.ts';
+import { editRunOptions, runActiveSource, runSavedSource } from '../src/run.ts';
 
 const mocks = vi.hoisted(() => ({
   image: undefined as unknown,
@@ -24,6 +24,12 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
   showErrorMessage: vi.fn(),
   showWarningMessage: vi.fn(),
+  showInformationMessage: vi.fn(),
+  showInputBox: vi.fn(),
+  showQuickPick: vi.fn(),
+  showOpenDialog: vi.fn(),
+  trusted: true,
+  home: '',
 }));
 
 vi.mock('node:child_process', async () => {
@@ -51,9 +57,14 @@ vi.mock('vscode', () => {
       activeTextEditor: { document },
       showErrorMessage: mocks.showErrorMessage,
       showWarningMessage: mocks.showWarningMessage,
+      showInformationMessage: mocks.showInformationMessage,
+      showInputBox: mocks.showInputBox,
+      showQuickPick: mocks.showQuickPick,
+      showOpenDialog: mocks.showOpenDialog,
     },
+    Uri: { file: (fsPath: string) => ({ fsPath }) },
     workspace: {
-      isTrusted: true,
+      get isTrusted() { return mocks.trusted; },
       getConfiguration: (section: string) => ({
         get: (key: string, defaultValue?: unknown) => {
           if (section === 'mind.run' && key === 'arguments') {
@@ -61,6 +72,7 @@ vi.mock('vscode', () => {
           }
           if (section === 'mind.run' && key === 'inputFile') return mocks.inputFile;
           if (key === 'distribution') return mocks.distribution;
+          if (key === 'compiler.windows.home') return mocks.home;
           return key === 'compiler.docker.image' ? mocks.image : undefined;
         },
       }),
@@ -111,8 +123,184 @@ beforeEach(() => {
   mocks.arguments = undefined;
   mocks.inputFile = undefined;
   mocks.sourcePath = '/workspace/hello.src';
+  mocks.trusted = true;
+  mocks.home = '';
   mocks.save.mockResolvedValue(true);
   mocks.inspectImage.mockResolvedValue({ stdout: `${imageId} linux/amd64\n` });
+});
+
+describe('ソースごとの実行設定', () => {
+  let directory: string;
+  let settings: string;
+  const args = ['日本語 引数', '引用"符', '', '末尾\\'];
+  const inputFile = '入力\\データ.txt';
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'mindls 設定 '));
+    mocks.sourcePath = join(directory, 'hello.src');
+    settings = mocks.sourcePath + '.hidemaru-mind.json';
+    mkdirSync(join(directory, '入力'));
+    writeFileSync(join(directory, '入力', 'データ.txt'), '標準入力の日本語\r\n');
+    writeFileSync(mocks.sourcePath, [
+      'メインとは',
+      '　値は　文字列',
+      '　起動引数個数を　回数指定し',
+      '　　回数の　起動引数を　値に　入れ',
+      '　　「引数 = [」を　表示し　値を　表示し　「]」を　一行表示し',
+      '　繰り返し',
+      '　文字列入力し　値に　入れ',
+      '　データ終り？　ならば　「入力なし」を　一行表示し',
+      '　さもなければ　「入力 = [」を　表示し　値を　表示し　「]」を　一行表示し',
+      '　つぎに。',
+      '',
+    ].join('\r\n'));
+    mocks.showInputBox.mockResolvedValue(JSON.stringify(args));
+    mocks.showQuickPick.mockImplementation((items) => items.find((item: { label: string }) => item.label === '標準入力ファイルを選択'));
+    mocks.showOpenDialog.mockResolvedValue([{ fsPath: join(directory, '入力', 'データ.txt') }]);
+  });
+
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  it('編集だけで秀丸と同じ BOM 付き JSON を保存し、キャンセル時は保持する', async () => {
+    await editRunOptions();
+    const saved = readFileSync(settings, 'utf8');
+    expect(saved).toBe('\ufeff' + JSON.stringify({ arguments: args, inputFile: join('入力', 'データ.txt') }, null, 2) + '\n');
+    expect(mocks.executeTask).not.toHaveBeenCalled();
+    expect(mocks.save).not.toHaveBeenCalled();
+    mocks.showInputBox.mockResolvedValue('["変更"]');
+    mocks.showOpenDialog.mockResolvedValue(undefined);
+    await editRunOptions();
+    expect(mocks.showInputBox).toHaveBeenLastCalledWith(expect.objectContaining({ value: JSON.stringify(args) }));
+    expect(readFileSync(settings, 'utf8')).toBe(saved);
+  });
+
+  it('秀丸の相対パスと引数を Docker に渡し、通常実行ではワークスペース設定を使う', async () => {
+    const saved = '\ufeff' + JSON.stringify({ arguments: args, inputFile });
+    writeFileSync(settings, saved);
+    const updated = statSync(settings).mtimeMs;
+    mocks.arguments = ['通常'];
+    await runSavedSource();
+    const docker = launchedDockerArgs();
+    expect(docker).toContain('入力/データ.txt');
+    expect(Buffer.from(docker.at(-1)!, 'base64').toString()).toBe(args.join('\0') + '\0');
+    expect(mocks.showWarningMessage).not.toHaveBeenCalled();
+    expect(readFileSync(settings, 'utf8')).toBe(saved);
+    expect(statSync(settings).mtimeMs).toBe(updated);
+    await runActiveSource();
+    const normal = launchedDockerArgs();
+    expect(normal).toContain('interactive');
+    expect(Buffer.from(normal.at(-1)!, 'base64').toString()).toBe('通常\0');
+  });
+
+  it('編集途中に秀丸が保存した設定を上書きしない', async () => {
+    const changed = JSON.stringify({ arguments: ['秀丸'], inputFile });
+    mocks.showInputBox.mockImplementation(() => {
+      writeFileSync(settings, changed);
+      return '["VS Code"]';
+    });
+    await editRunOptions();
+    expect(mocks.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('実行設定が変更されました'));
+    expect(readFileSync(settings, 'utf8')).toBe(changed);
+  });
+
+  it('入力ファイルが消えたときは一時的に入力を閉じるか、選び直して保存できる', async () => {
+    const saved = JSON.stringify({ arguments: args, inputFile: 'missing.txt' });
+    writeFileSync(settings, saved);
+    mocks.showWarningMessage.mockResolvedValueOnce('今回だけ標準入力なしで実行');
+    await runSavedSource();
+    expect(launchedDockerArgs()).toContain('closed');
+    expect(readFileSync(settings, 'utf8')).toBe(saved);
+    mocks.showWarningMessage.mockResolvedValueOnce('選び直して保存・実行');
+    await runSavedSource();
+    expect(launchedDockerArgs()).toContain('入力/データ.txt');
+    expect(JSON.parse(readFileSync(settings, 'utf8').slice(1))).toEqual({ arguments: args, inputFile: join('入力', 'データ.txt') });
+  });
+
+  it.each(['../external.txt', 'D:\\external.txt', '/external.txt', 'missing.txt'])(
+    '使えない入力 %s で中止すると保存も実行も行わない',
+    async (inputFile) => {
+      const saved = JSON.stringify({ arguments: args, inputFile });
+      writeFileSync(settings, saved);
+      await runSavedSource();
+      expect(mocks.showWarningMessage).toHaveBeenCalledOnce();
+      expect(mocks.executeTask).not.toHaveBeenCalled();
+      expect(readFileSync(settings, 'utf8')).toBe(saved);
+    },
+  );
+
+  it.each(['{', '{"arguments":[1],"inputFile":""}', '{"arguments":[]}', '{"arguments":[],"inputFile":"a\\nb"}'])(
+    '不正な設定 %s を実行・上書きしない',
+    async (saved) => {
+      writeFileSync(settings, saved);
+      await runSavedSource();
+      await editRunOptions();
+      expect(mocks.showErrorMessage).toHaveBeenCalledTimes(2);
+      expect(mocks.executeTask).not.toHaveBeenCalled();
+      expect(readFileSync(settings, 'utf8')).toBe(saved);
+    },
+  );
+
+  it('未信頼のワークスペースでは実行も設定の編集も行わない', async () => {
+    mocks.trusted = false;
+    await editRunOptions();
+    await runSavedSource();
+    expect(mocks.showInputBox).not.toHaveBeenCalled();
+    expect(mocks.executeTask).not.toHaveBeenCalled();
+    expect(existsSync(settings)).toBe(false);
+  });
+
+  it('設定がなければ編集を案内し、保存だけを行う', async () => {
+    mocks.showWarningMessage.mockResolvedValue('実行設定を編集');
+    await runSavedSource();
+    expect(existsSync(settings)).toBe(true);
+    expect(mocks.executeTask).not.toHaveBeenCalled();
+  });
+
+  const runner = resolve('packages/vscode-mind/dist/windows-run.js');
+  const home = process.env['TEST_MIND9_HOME'];
+  it.skipIf(process.platform !== 'win32' || !home || !existsSync(runner))(
+    'Mind 9 で秀丸と VS Code の保存済み設定を相互に実行する',
+    async () => {
+      const { spawnSync } = await vi.importActual<typeof import('node:child_process')>('node:child_process');
+      const invoke = (parameters: string[]) => {
+        const result = spawnSync(process.execPath, [runner, ...parameters], { encoding: 'utf8', timeout: 10_000 });
+        expect(result.status, result.stderr).toBe(0);
+        return result.stdout.replaceAll('\r\n', '\n');
+      };
+      const runVSCode = async () => {
+        await runSavedSource();
+        const child = Object.assign(new EventEmitter(), {
+          stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
+        });
+        mocks.spawn.mockReturnValue(child);
+        const terminal = await mocks.customExecution.mock.lastCall![0]();
+        terminal.open(undefined);
+        const parameters = mocks.spawn.mock.lastCall![1].slice(-2);
+        child.emit('close', 0);
+        return invoke(parameters);
+      };
+      mocks.platform = 'win32';
+      mocks.home = home!;
+      invoke(['--save-options', mocks.sourcePath, inputFile, ...args]);
+      const saved = readFileSync(settings);
+      const expected = [...args.map((arg) => `引数 = [${arg}]`), '入力 = [標準入力の日本語]'].join('\n');
+      expect(await runVSCode()).toContain(expected);
+      expect(readFileSync(settings)).toEqual(saved);
+
+      mocks.showInputBox.mockResolvedValue('["VS Code", "2"]');
+      await editRunOptions();
+      const edited = readFileSync(settings);
+      const options = JSON.parse(edited.toString('utf8').slice(1));
+      const output = invoke(['--file', mocks.sourcePath, 'file', home!, options.inputFile, ...options.arguments]);
+      expect(output).toContain('引数 = [VS Code]\n引数 = [2]\n入力 = [標準入力の日本語]');
+      expect(readFileSync(settings)).toEqual(edited);
+
+      invoke(['--save-options', mocks.sourcePath, '']);
+      expect(await runVSCode()).toContain('入力なし');
+    }, 30_000,
+  );
 });
 
 it('macOS では Windows 版の辞書を指定しても Docker を使う', async () => {
