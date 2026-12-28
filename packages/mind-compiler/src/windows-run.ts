@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { mkdtemp, open, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { open, realpath, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -8,32 +8,20 @@ import { promisify } from 'node:util';
 import iconv from 'iconv-lite';
 
 import type { CompileInput } from './adapter.ts';
+import { saveRunOptions } from './run-options.ts';
 import { encodeWindows, WINDOWS_ENCODING, withWindowsBuild } from './windows.ts';
 
 interface RunOptions extends CompileInput {
   readonly home: string;
   readonly inputFile: string;
+  readonly closeStdin?: boolean;
 }
 
 const execFileAsync = promisify(execFile);
 
-async function saveRunOptions(sourcePath: string, inputFile: string, args: string[]): Promise<void> {
-  const source = resolve(sourcePath);
-  const settings = source + '.hidemaru-mind.json';
-  const temporaryDirectory = await mkdtemp(join(dirname(source), '.hidemaru-mind-'));
-  try {
-    const temporary = join(temporaryDirectory, 'run.json');
-    // BOM で秀丸の文字コード判定を固定し、書き込みが完了してから設定を置き換える。
-    const body = JSON.stringify({ arguments: args, inputFile }, null, 2);
-    await writeFile(temporary, `\ufeff${body}\n`, 'utf8');
-    await rename(temporary, settings);
-  } finally {
-    await rm(temporaryDirectory, { recursive: true, force: true });
-  }
-}
-
-async function readInput(directory: string, inputFile: string, outputPane: boolean): Promise<Buffer | undefined> {
-  if (inputFile === '') return outputPane ? Buffer.alloc(0) : undefined;
+async function readInput(directory: string, options: RunOptions, outputPane: boolean): Promise<Buffer | undefined> {
+  const { inputFile } = options;
+  if (inputFile === '') return outputPane || options.closeStdin ? Buffer.alloc(0) : undefined;
   const label = outputPane ? '標準入力ファイル' : 'mind.run.inputFile';
   const invalid = outputPane ? '標準入力には通常ファイルを指定してください。' :
     'mind.run.inputFile にはソースフォルダー内の通常ファイルを指定してください。';
@@ -60,7 +48,7 @@ async function readInput(directory: string, inputFile: string, outputPane: boole
 
 async function run(options: RunOptions, args: string[], signal: AbortSignal, outputPane: boolean): Promise<number> {
   const directory = dirname(options.path);
-  const input = await readInput(directory, options.inputFile, outputPane);
+  const input = await readInput(directory, options, outputPane);
   // Windows の起動 API は UTF-16 を受け取る。Mind が読める文字にそろえてから渡す。
   const argumentLabel = outputPane ? 'コマンドライン引数' : 'mind.run.arguments';
   const runtimeArgs = args.map((arg) => iconv.decode(encodeWindows(arg, argumentLabel), WINDOWS_ENCODING));
@@ -149,7 +137,7 @@ async function main(): Promise<void> {
     const [inputFile = '', ...args] = parameters;
     if (!/\.src$/i.test(argument)) throw new Error('実行設定の保存先となる .src を指定してください。');
     try {
-      await saveRunOptions(argument, inputFile, args);
+      await saveRunOptions(argument, { arguments: args, inputFile });
       console.log('[Mind 9] 実行設定を保存しました。');
     } catch (error) {
       console.error('[Mind 9] 実行設定を保存できませんでした。', error instanceof Error ? error.message : String(error));
@@ -182,7 +170,7 @@ async function main(): Promise<void> {
   try {
     if (remember) {
       try {
-        await saveRunOptions(options.path, options.inputFile, args);
+        await saveRunOptions(options.path, { arguments: args, inputFile: options.inputFile });
       } catch (error) {
         console.log('[Mind 9] 実行設定を保存できませんでした。', error instanceof Error ? error.message : String(error));
       }

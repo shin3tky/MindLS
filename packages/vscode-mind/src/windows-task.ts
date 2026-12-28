@@ -10,6 +10,7 @@ interface WindowsRunOptions {
   readonly library: string;
   readonly home: string;
   readonly inputFile: string;
+  readonly closeStdin?: boolean;
 }
 
 export function windowsExecution(options: WindowsRunOptions, argumentsBase64: string): vscode.CustomExecution {
@@ -62,7 +63,7 @@ export function windowsExecution(options: WindowsRunOptions, argumentsBase64: st
             return;
           }
           const stdin = child?.stdin;
-          if (options.inputFile || stdin === null || stdin === undefined || !stdin.writable) return;
+          if (options.inputFile || options.closeStdin || stdin === null || stdin === undefined || !stdin.writable) return;
           if (key === '\r' || key === '\n') {
             stdin.write(line.join('') + '\r\n');
             line = [];

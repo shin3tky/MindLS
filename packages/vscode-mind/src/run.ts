@@ -1,18 +1,15 @@
 import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, dirname, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import * as vscode from 'vscode';
 
+import { editOptions, encodeRunArguments, relativeInputPath, savedOptions } from './run-options.ts';
 import { windowsExecution } from './windows-task.ts';
 
 const SOURCE_DIR = '/source';
 const DOCKER_PLATFORM = 'linux/amd64';
-const MAX_RUN_ARGUMENTS = 256;
-const MAX_RUN_ARGUMENT_BYTES = 4 * 1024;
-// Base64 化しても約 22 KiB に収め、Windows で Docker の起動に使う引数の余裕を残す。
-const MAX_RUN_ARGUMENTS_BYTES = 16 * 1024;
 const execFileAsync = promisify(execFile);
 
 // VS Code はタスクの引数内の変数を展開する。実際の引数は端末内で復号し、シェルを介さず Docker に渡す。
@@ -59,7 +56,8 @@ binary="$2"
 library="$3"
 input_file="$4"
 input_runner="$5"
-arguments_base64="$6"
+stdin_mode="$6"
+arguments_base64="$7"
 
 work=$(mktemp -d)
 cp -- ./*.src "$work/"
@@ -80,48 +78,11 @@ fi
 if [[ -n "$input_file" ]]; then
   exec perl -e "$input_runner" -- '${SOURCE_DIR}' "$input_file" "$@"
 fi
+if [[ "$stdin_mode" == closed ]]; then
+  exec "$@" </dev/null
+fi
 exec "$@"
 `;
-
-function encodeRunArguments(args: unknown): string {
-  if (!Array.isArray(args)) {
-    throw new Error('mind.run.arguments は文字列の配列で指定してください。');
-  }
-  if (args.length > MAX_RUN_ARGUMENTS) {
-    throw new Error(`mind.run.arguments の個数は ${MAX_RUN_ARGUMENTS} 個までです。`);
-  }
-  if (args.length === 0) return '';
-
-  let totalBytes = 0;
-  for (const [index, arg] of args.entries()) {
-    if (typeof arg !== 'string') {
-      throw new Error(`mind.run.arguments の ${index + 1} 個目を文字列で指定してください。`);
-    }
-    const bytes = Buffer.byteLength(arg, 'utf8');
-    if (bytes > MAX_RUN_ARGUMENT_BYTES) {
-      throw new Error(`mind.run.arguments の ${index + 1} 個目は UTF-8 で ${MAX_RUN_ARGUMENT_BYTES} バイトまでです。`);
-    }
-    if (arg.includes('\0')) {
-      throw new Error(`mind.run.arguments の ${index + 1} 個目に NUL 文字が含まれています。`);
-    }
-    totalBytes += bytes + 1; // 引数を区切る NUL も数える
-    if (totalBytes > MAX_RUN_ARGUMENTS_BYTES) {
-      throw new Error(`mind.run.arguments の合計は区切りを含め ${MAX_RUN_ARGUMENTS_BYTES} バイトまでです。`);
-    }
-  }
-
-  // 空文字列や改行も保持できるよう、NUL 区切りのバイト列をコンテナに渡す。
-  return Buffer.from(`${args.join('\0')}\0`, 'utf8').toString('base64');
-}
-
-function relativeInputPath(input: unknown, directory: string): string | null {
-  if (typeof input !== 'string' || isAbsolute(input) || input.includes('\0')) return null;
-  if (input === '') return '';
-
-  const path = relative(directory, resolve(directory, input));
-  if (path === '' || isAbsolute(path) || path.split(sep)[0] === '..') return null;
-  return path.split(sep).join('/');
-}
 
 function sourceMount(directory: string): string {
   // Docker CLI は値の末尾が空白だと拒否するため、必要なら同じディレクトリを指す「/.」を付ける。
@@ -166,18 +127,43 @@ async function resolveDockerImageId(image: unknown): Promise<string> {
   return id;
 }
 
-export async function runActiveSource(): Promise<void> {
+function activeSource(): vscode.TextDocument | undefined {
   const document = vscode.window.activeTextEditor?.document;
-  if (document?.languageId !== 'mind' || document.uri.scheme !== 'file') {
+  if (document?.languageId !== 'mind' || document.uri.scheme !== 'file' || !/\.src$/i.test(document.uri.fsPath)) {
     void vscode.window.showWarningMessage('保存済みの Mind の .src ファイルを開いてください。');
     return;
   }
-  const file = basename(document.uri.fsPath);
   if (!vscode.workspace.isTrusted) {
     void vscode.window.showWarningMessage('Mind プログラムを実行するには、ワークスペースを信頼してください。');
     return;
   }
 
+  return document;
+}
+
+export async function editRunOptions(): Promise<void> {
+  const document = activeSource();
+  if (!document) return;
+  try {
+    await editOptions(document.uri.fsPath);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    void vscode.window.showErrorMessage(`実行設定を編集できませんでした。${detail}`);
+  }
+}
+
+export function runActiveSource(): Promise<void> {
+  return runSource(false);
+}
+
+export function runSavedSource(): Promise<void> {
+  return runSource(true);
+}
+
+async function runSource(saved: boolean): Promise<void> {
+  const document = activeSource();
+  if (!document) return;
+  const file = basename(document.uri.fsPath);
   const directory = dirname(document.uri.fsPath);
   try {
     const { DEFAULT_DOCKER_IMAGE, backendForPlatform } = await import('@mindls/compiler/backend');
@@ -190,9 +176,13 @@ export async function runActiveSource(): Promise<void> {
       return;
     }
     const library = config.get<string>('library') ?? 'file';
+    const options = saved ? await savedOptions(document.uri.fsPath) : undefined;
+    if (saved && !options) return;
     const runConfig = vscode.workspace.getConfiguration('mind.run', document.uri);
-    const argumentsBase64 = encodeRunArguments(runConfig.get<unknown>('arguments', []));
-    const inputPath = relativeInputPath(runConfig.get<unknown>('inputFile') ?? '', directory);
+    const argumentsBase64 = options
+      ? encodeRunArguments(options.arguments, '保存済みの引数')
+      : encodeRunArguments(runConfig.get<unknown>('arguments', []));
+    const inputPath = options?.inputFile ?? relativeInputPath(runConfig.get<unknown>('inputFile') ?? '', directory);
     if (inputPath === null) {
       void vscode.window.showWarningMessage(
         'mind.run.inputFile にはソースフォルダー内のファイルを相対パスで指定してください。',
@@ -202,7 +192,9 @@ export async function runActiveSource(): Promise<void> {
     let execution: vscode.ProcessExecution | vscode.CustomExecution;
     if (backend === 'windows') {
       const home = (config.get<string>('compiler.windows.home') ?? '').trim();
-      execution = windowsExecution({ path: document.uri.fsPath, library, home, inputFile: inputPath }, argumentsBase64);
+      execution = windowsExecution({
+        path: document.uri.fsPath, library, home, inputFile: inputPath, closeStdin: saved,
+      }, argumentsBase64);
     } else {
       const imageId = await resolveDockerImageId(config.get<unknown>('compiler.docker.image', DEFAULT_DOCKER_IMAGE));
       const dockerArgs = [
@@ -211,7 +203,7 @@ export async function runActiveSource(): Promise<void> {
         '--mount', sourceMount(directory), '--workdir', SOURCE_DIR,
         // 確認後にタグの参照先が変わっても、同じイメージを起動する。
         '--', imageId, '-ec', BUILD_AND_RUN, 'mind-run',
-        file, file.slice(0, -'.src'.length), library, inputPath, RUN_WITH_INPUT,
+        file, file.slice(0, -'.src'.length), library, inputPath, RUN_WITH_INPUT, saved ? 'closed' : 'interactive',
       ];
       execution = new vscode.ProcessExecution(
         process.execPath,

@@ -2,7 +2,7 @@
   "name": "vscode-mind",
   "displayName": "Mind (日本語プログラミング言語)",
   "description": "日本語プログラミング言語 Mind の構文ハイライトと Language Server",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "publisher": "shin3tky",
   "icon": "icon.png",
   "repository": {
@@ -88,6 +88,18 @@
         "icon": "$(play)"
       },
       {
+        "command": "mind.runSavedSource",
+        "title": "ビルドして実行（保存済み設定）",
+        "category": "Mind",
+        "enablement": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted"
+      },
+      {
+        "command": "mind.editRunOptions",
+        "title": "実行設定を編集",
+        "category": "Mind",
+        "enablement": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted"
+      },
+      {
         "command": "mind.configureWorkspace",
         "title": "Mind: このワークスペースの文字コードと関連付けを設定する",
         "category": "Mind"
@@ -99,6 +111,18 @@
       }
     ],
     "menus": {
+      "editor/context": [
+        {
+          "command": "mind.runSavedSource",
+          "when": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted",
+          "group": "mind@1"
+        },
+        {
+          "command": "mind.editRunOptions",
+          "when": "editorLangId == mind && resourceScheme == file && resourceExtname == .src && isWorkspaceTrusted",
+          "group": "mind@2"
+        }
+      ],
       "editor/title": [
         {
           "command": "mind.runSource",
