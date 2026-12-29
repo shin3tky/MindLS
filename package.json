@@ -26,7 +26,7 @@
   },
   "overrides": {
     "@vscode/vsce": {
-      "minimatch": "11.0.28"
+      "minimatch": "11.0.30"
     }
   },
   "devDependencies": {
