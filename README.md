@@ -3,17 +3,53 @@
 [![Test](https://github.com/shin3tky/MindLS/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/shin3tky/MindLS/actions/workflows/test.yml)
 [![OSV-Scanner](https://github.com/shin3tky/MindLS/actions/workflows/osv-scanner.yml/badge.svg?branch=main)](https://github.com/shin3tky/MindLS/actions/workflows/osv-scanner.yml)
 
-日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）の Language Server と VS Code 拡張です。構文ハイライト、補完、定義への移動、参照の検索、リネーム、診断を提供します。
+MindLS は、日本語プログラミング言語 [Mind](https://www.scripts-lab.co.jp/mind/whatsmind.html)（Scripts Lab Inc.）のソース編集を支援します。
 
-Windows の秀丸エディタ向けには、同じ Language Server に接続するクライアントがあります。[hidemaru-mind の導入と使い方](packages/hidemaru-mind/README.md)
+- [Mind の Language Server](#mind-の-language-server) は、Mind の単語を解析し、補完や診断、活用に合わせた名前の変更を行います。
+- [VS Code 拡張](#vs-code-拡張)（`vscode-mind`）は、Windows・macOS・Linux の VS Code から Language Server を利用します。
+- [秀丸エディタ マクロ](#秀丸エディタ-マクロ)（`hidemaru-mind`）は、Windows の秀丸エディタから同じ Language Server を利用します。
 
-vscode-mind 0.3.2 では、引数と標準入力ファイルの指定をソースごとに保存して、同じ設定で繰り返し実行できます。Windows では秀丸エディタの hidemaru-mind と設定 JSON を共有できます。[0.3.2 の変更履歴](CHANGELOG.md#032---2026-12-28)
+## Mind の Language Server
 
-## VS Code で使う
+両エディタは、同じ Language Server と標準入出力（stdio）で通信します。サーバーは編集中のソースを解析し、Mind 9 for Windows または Mind 8 for Linux の標準単語辞書と照合します。ここで紹介する編集機能は、Mind の配布物や Docker なしで使えます。
 
-**VS Code 1.91.0 以上**で動作します。公開版の `shin3tky.vscode-mind` は [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=shin3tky.vscode-mind) からインストールできます。手元に `.vsix` がある場合は、拡張機能ビューの `…` メニューから「VSIX からのインストール」を選びます。標準のエディター機能は Mind の配布物や Docker なしで使えます。
+| 機能 | できること |
+|---|---|
+| 補完 | 入力中の単語に合わせて、局所変数、定義済みの単語、制御構文、定型文、標準単語を候補に出します。 |
+| ホバー | 単語の種別、処理単語の定義行やスタック仕様、標準単語の出典などを確認できます。 |
+| 定義への移動・参照の検索 | 同じファイル内で、呼び出しから定義へ移動したり、単語を使っている箇所を探したりできます。 |
+| アウトライン・シンボル検索 | ファイル内の定義と、その配下の局所変数・局所処理単語を一覧にします。解析済みのファイルから名前で定義を検索することもできます。 |
+| 色分け | キーワード、標準単語、自分で定義した単語などを区別する情報をエディタに渡します（Semantic Tokens）。 |
+| 診断 | 構文の対応ミス、未定義単語、定義より前での参照、定数・変数の重複定義、否定形の送り仮名、括弧コメントの空白不足などを指摘します。 |
+| 名前の変更（リネーム） | 同じファイル内の定義と参照をまとめて置換します。局所変数や局所処理単語は、その定義が有効な範囲で変更します。 |
 
-Mind のソースがあるフォルダーを開きます。Shift_JIS や EUC-JP のソースを開く場合は、コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で文字コードを選びます。エディターのステータスバーで言語モードが **Mind** になっていることを確認してください。
+未定義単語の診断では、`"part.src"を　コンパイル。` のような指示でつながるファイルの大域単語も照合します。取り込み先が見つからないときは、未定義単語の診断を省略します。
+
+### 処理単語の置換と活用
+
+Mind では、単語を照合するときに末尾の送り仮名を落とします。そのため、`かごに入れる` と `かごに入れ` は同じ処理単語として扱われます。
+
+名前の変更では、定義と呼び出しの表記を照合し、判別できる活用形を新しい名前に合わせて書き換えます。例えば、`かごに入れる` を `買う` に変更すると、次のように置換されます。
+
+| 箇所 | 変更前 | 変更後 |
+|---|---|---|
+| 定義 | `かごに入れるとは` | `買うとは` |
+| 連用形 | `かごに入れ` | `買い` |
+| 終止形 | `かごに入れる` | `買う` |
+| て形 | `かごに入れて` | `買って` |
+| た形 | `かごに入れた` | `買った` |
+
+送り仮名を含む名前に変更するときは、終止形で入力します。新しい名前を `カートに追加` とした場合は、定義も呼び出しも `カートに追加` になります。
+
+[`examples/hello.src`](examples/hello.src) を開き、`売り上げ計上し` にカーソルを置いてみてください。VS Code では **F2** を押し、秀丸では Mind の操作メニューで **［名前の変更・置換］** を選びます。新しい名前に `記帳する` と入力すると、定義は `記帳するとは` に、2 か所の呼び出しは `記帳し` に変わります。
+
+## VS Code 拡張
+
+**VS Code 1.91.0 以上**で動作します。公開版の `shin3tky.vscode-mind` は [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=shin3tky.vscode-mind) からインストールできます。手元に `.vsix` がある場合は、拡張機能ビューの `…` メニューから「VSIX からのインストール」を選びます。[VS Code 拡張の使い方と設定](packages/vscode-mind/README.md)
+
+Mind のソース（`.src` または `.mnd`）があるフォルダーを開きます。Shift_JIS や EUC-JP のソースを開く場合は、コマンドパレットの **`Mind: このワークスペースの文字コードと関連付けを設定する`** で文字コードを選びます。エディターのステータスバーで言語モードが **Mind** になっていることを確認してください。
+
+拡張機能は Language Server を自動で起動します。構文ハイライトに加え、`ならば` や `つぎに` に合わせて入力時の字下げを調整します。単語にカーソルを置いて **F12** で定義へ移動し、**Shift+F12** で参照を検索できます。
 
 ### 保存時のチェックとビルド・実行
 
@@ -34,7 +70,7 @@ Mind のソースがあるフォルダーを開きます。Shift_JIS や EUC-JP 
 
 信頼済みワークスペースで `.src` を開き、コマンドパレットまたはエディターの右クリックメニューから **`Mind: 実行設定を編集`** を選びます。引数を JSON の文字列配列で入力し、標準入力ファイルを選ぶと、`hello.src` の場合は同じフォルダーの `hello.src.hidemaru-mind.json` に保存します。
 
-**`Mind: ビルドして実行（保存済み設定）`** を選ぶと、この JSON を読み込んで実行します。標準入力を指定しなければプログラムは EOF を受け取ります。秀丸で保存した設定も使えます。VS Code で指定できる入力ファイルは、ソースフォルダー内の UTF-8 ファイルです。[実行設定の保存と再利用](packages/vscode-mind/README.md#ソースごとに実行設定を保存する)
+**`Mind: ビルドして実行（保存済み設定）`** を選ぶと、この JSON を読み込んで実行します。標準入力を指定しなければプログラムは EOF を受け取ります。Windows では、この設定ファイルを秀丸エディタの `hidemaru-mind` と共有できます。VS Code で指定できる入力ファイルは、ソースフォルダー内の UTF-8 ファイルです。[実行設定の保存と再利用](packages/vscode-mind/README.md#ソースごとに実行設定を保存する)
 
 ### 複数ファイルをビルドして実行する
 
@@ -42,11 +78,47 @@ Mind のソースがあるフォルダーを開きます。Shift_JIS や EUC-JP 
 
 Mind 8 では副ソース内の `コンパイル` 指示はエラーになります。拡張機能のビルド・実行コマンドで取り込める副ソースは、メインソースと同じフォルダーの `.src` に限ります。[複数ファイルの実行手順と制約](packages/vscode-mind/README.md#複数ファイルをビルドして実行する)
 
+## 秀丸エディタ マクロ
+
+Windows で **秀丸エディタ 9.30 以降**と **Node.js 26.15.1 以上**を使います。マウスホバーと標準入力ファイルの選択・パス入力には .NET Framework 4.x が必要です。
+
+公開版の ZIP をダウンロードし、任意のフォルダーにすべて展開します。[hidemaru-mind-0.3.5.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
+
+1. 秀丸で保存済みの `.src` または `.mnd` を開きます。
+2. **［マクロ］→［マクロ実行…］** で、展開先の `hidemaru-mind.mac` を選びます。Language Server に接続すると、単語が色分けされ、診断箇所に波線が付きます。
+3. 同じマクロをもう一度実行すると、Mind の操作メニューが開きます。
+
+[導入と自動起動の設定](packages/hidemaru-mind/INSTALL.txt) · [秀丸での操作手順](packages/hidemaru-mind/README.md)
+
+### 操作メニューとショートカット
+
+秀丸の **［マクロ登録…］** で次のマクロに空きキーを割り当てると、操作メニューを開かずに各機能を使えます。未接続の場合も、キーを 1 回押すと Language Server に接続してから処理を実行します。
+
+| 操作 | マクロ | キーの例 |
+|---|---|---|
+| 定義へジャンプ | `hidemaru-mind-definition.mac` | **F12** |
+| 名前の変更・置換 | `hidemaru-mind-rename.mac` | **F2** |
+| 参照を検索 | `hidemaru-mind-references.mac` | **Shift+F12** |
+| アウトライン | `hidemaru-mind-outline.mac` | **Ctrl+Shift+O** |
+| 補完候補 | `hidemaru-mind-complete.mac` | **Ctrl+Space** |
+| 診断一覧 | `hidemaru-mind-diagnostics.mac` | **Ctrl+Shift+F8** |
+| 定義をプレビュー | `hidemaru-mind-preview-definition.mac` | **Ctrl+Shift+F9** |
+
+参照一覧、アウトライン、診断一覧では、項目を選んで **Enter** を押すと該当箇所へ移動します。名前の変更は **Ctrl+Z** 1 回でまとめて取り消せます。
+
+処理単語にマウスポインターを置くと、編集位置を保ったまま定義行とスタック仕様を確認できます。補完候補から定型文を挿入すると、最初の入力欄が選択されます。**Tab** で次の欄へ移動し、**Esc** で本文を残したまま欄の移動を終了できます。
+
+### Mind 9 での保存時検査とビルド・実行
+
+Windows 版 Mind 9 を用意し、`hidemaru-mind.ini` の `[compiler]` にある `home` に `bin` と `lib` が入ったフォルダーを指定します。保存時にも検査する場合は `enabled=1` にし、秀丸の自動起動設定で「保存直前と直後」に `hidemaru-mind.mac` を登録します。診断一覧から副ソースの該当箇所にも移動できます。
+
+`.src` を開き、操作メニューから **［Mind 9 でビルドして実行］** を選ぶと、ビルドの結果とプログラムの出力がアウトプット枠に表示されます。**［Mind 9 の実行設定を編集］** で引数と標準入力ファイルを保存し、**［Mind 9 でビルドして実行（保存済み設定）］** で繰り返し実行できます。[実行設定の保存と再利用](packages/hidemaru-mind/README.txt)
+
 ## 開発環境のセットアップ
 
 Node.js **26.15.1 以上**と npm を使います。開発と配布物のビルドの基準は Node.js **26.15.1** です。[Node.js 26.15.1 の公式ダウンロード](https://nodejs.org/ja/download/archive/v26.15.1)
 
-拡張機能を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.1.2 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
+VS Code 拡張を開発ホストで試す場合は VS Code も用意してください。TypeScript 7.1.2 と Vitest は npm でインストールされます。生成済みの標準単語辞書と実コンパイラの `.inf` コーパスをリポジトリに含めているため、通常のビルドとテストは Docker なしで実行できます。
 
 ```sh
 npm ci
@@ -66,18 +138,19 @@ $env:TEST_MIND9_HOME = 'D:\Mind9'
 npm test
 ```
 
-### パッケージ構成
+### リポジトリの構成
 
-| パッケージ | 役割 |
+| パッケージ・ディレクトリ | 役割 |
 |---|---|
 | `@mindls/core` | 単語の正規化、字句解析、構文解析、シンボルテーブル、診断、リネーム、Semantic Tokens |
 | `@mindls/compiler` | Mind-Docker と Windows の Mind 9 の呼び出し、`.inf` の解析、Windows の実行タスク |
 | `@mindls/language-server` | 標準入出力（stdio）で通信する Language Server |
-| `vscode-mind` | VS Code 拡張機能、構文ハイライト、Language Client の起動と設定 |
+| `packages/vscode-mind` | VS Code 拡張機能、構文ハイライト、Language Client の起動と設定 |
+| `packages/hidemaru-mind/` | 秀丸エディタ用のマクロ、定義プレビューやファイル選択の補助ツール、導入手順 |
 
 設計の詳細は [開発計画](docs/PLAN.md) と [実コンパイラとの連携](docs/COMPILER-BACKEND.md) を参照してください。
 
-## VS Code で試す
+## VS Code の開発ホストで試す
 
 ### 開発ホストを起動する
 
@@ -113,8 +186,6 @@ code --extensionDevelopmentPath="$PWD/packages/vscode-mind" examples
 | 補完 | `表` を入力すると `表示` などの候補が出ます。`事例` のスニペットを選ぶと `事例をとる` から `事例終り` までが入ります。 |
 | リネーム | `売り上げ計上し` で **F2** を押して `記帳する` に変更すると、定義は `記帳するとは`、呼び出しは `記帳し` になります。標準単語の `一行表示` で F2 を押すと、このファイルに定義がない旨が表示されます。 |
 | 字下げ | `ならば` だけの行で **Enter** を押すと字下げが深くなり、`つぎに` で戻ります。 |
-
-処理単語をリネームすると、呼び出しの活用形も新しい名前に合わせて更新します。`かごに入れる` を `買う` に変えると、呼び出しの `かごに入れ` は `買い` になります。`カートに追加` に変えると、呼び出しも `カートに追加` になります。
 
 [`examples/diagnostics.src`](examples/diagnostics.src) では、既定の設定で次の 3 件の警告が出ます。
 
@@ -245,21 +316,7 @@ node tools/extract-samples.ts
 
 ### 秀丸エディタ用の ZIP を作る
 
-公開版 0.3.5 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.5.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
-
-0.3.5 では、補完候補から定型文を挿入すると最初の入力欄が選択されます。値を入力して **Tab** を押すと次の欄に進み、最後の欄で **Tab** を押すと定型文の末尾に移動します。**Esc** で本文を残したまま入力欄の移動を終了できます。[定型文の入力欄を Tab で移動する](packages/hidemaru-mind/README.md#定型文の入力欄を-tab-で移動する)
-
-0.3.4 では、定義ジャンプと名前の変更をショートカットから直接実行できます。秀丸の［マクロ登録…］で `hidemaru-mind-definition.mac` に **F12**、`hidemaru-mind-rename.mac` に **F2** などの空きキーを割り当てます。保存済みの `.src` または `.mnd` で単語にカーソルを置いてキーを1回押すと、未接続の場合も Language Server に接続してから定義へ移動するか、名前の入力欄が開きます。名前を確定すると同じファイル内の定義と参照が更新され、**Ctrl+Z** 1回でまとめて取り消せます。[定義ジャンプと名前変更の使い方](packages/hidemaru-mind/README.md#定義ジャンプと名前の変更をショートカットで使う)
-
-0.3.3 では、診断一覧をショートカットから直接開き、選んだ診断の行と桁へ移動できます。秀丸の［マクロ登録…］で `hidemaru-mind-diagnostics.mac` に **Ctrl+Shift+F8** などの空きキーを割り当てます。保存済みの `.src` または `.mnd` でキーを1回押すと、未接続の場合も Language Server に接続してから一覧が開きます。上下キーで診断を選び、**Enter** を押して移動します。Mind 9 の保存時検査で副ソースの診断を選ぶと、そのファイルを開いて該当箇所へ移動します。[診断一覧の使い方](packages/hidemaru-mind/README.md#診断一覧から移動する)
-
-hidemaru-mind 0.3.2 では、参照検索とアウトラインの一覧をショートカットから直接開けます。秀丸の［マクロ登録…］で、`hidemaru-mind-references.mac` に **Shift+F12**、`hidemaru-mind-outline.mac` に **Ctrl+Shift+O** などの空きキーを割り当てます。Language Server に未接続の場合も、キーを1回押すと接続後に一覧が開きます。項目を選んで **Enter** を押すと、参照箇所や定義名へ移動します。[参照検索とアウトラインの使い方](packages/hidemaru-mind/README.md#ショートカットで参照検索とアウトラインを開く)
-
-補完候補を直接開くには、同梱の `hidemaru-mind-complete.mac` を **Ctrl+Space** などの空きキーに割り当てます。未接続の場合も、キーを1回押すと接続後に候補が開きます。[補完ショートカットの使い方](packages/hidemaru-mind/README.md#ショートカットで補完する)
-
-Mind の操作メニューからは、手動補完、同じファイル内の参照検索、局所変数や局所処理単語を含むアウトラインを使えます。参照一覧やアウトラインの項目を選ぶと、該当箇所に移動します。処理単語の定義行とスタック仕様は、マウス Hover、操作メニュー、ショートカットから確認できます。[秀丸の操作手順](packages/hidemaru-mind/README.md)
-
-ソースから ZIP を作るには `npm run package:hidemaru` を実行してください。[ZIP の作成手順](packages/hidemaru-mind/README.md#ソースから-zip-を作る)
+リポジトリのルートで `npm run package:hidemaru` を実行すると、`dist/hidemaru-mind-<バージョン>.zip` が生成されます。秀丸向けのバージョンは VS Code 拡張とは別に [VERSION.txt](packages/hidemaru-mind/VERSION.txt) で管理します。[ZIP の作成手順](packages/hidemaru-mind/README.md#ソースから-zip-を作る)
 
 ### VSIX を作る
 
@@ -277,7 +334,7 @@ VSIX を VS Code にインストールし、サンプルで動作を確認しま
 code --install-extension dist/vscode-mind-0.3.2.vsix
 ```
 
-### リリース前の確認
+### VS Code 拡張のリリース前の確認
 
 1. `packages/vscode-mind/package.json` と `package-lock.json` の拡張機能のバージョンをそろえます。
 2. ルートと `packages/vscode-mind/` の CHANGELOG で VS Code 拡張と Language Server の変更内容をそろえ、末尾の比較リンクを更新します。両方の README を実装と設定の既定値に合わせます。
