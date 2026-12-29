@@ -23,6 +23,6 @@
   },
   "dependencies": {
     "@mindls/core": "*",
-    "iconv-lite": "0.7.3"
+    "iconv-lite": "1.0.0"
   }
 }
