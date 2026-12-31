@@ -26,7 +26,7 @@ if (latestVersion !== version) {
   throw new Error('hidemaru-mind の CHANGELOG.txt の最新バージョンを VERSION.txt とそろえてください。');
 }
 
-const filename = `hidemaru-mind-${version}.zip`;
+const filename = `hidemaru-mind-${version.replaceAll('.', '')}.zip`;
 const legacyFilename = 'hidemaru-mind.zip';
 
 buildWorkspace();
