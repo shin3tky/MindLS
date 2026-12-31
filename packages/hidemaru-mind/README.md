@@ -79,16 +79,16 @@ Hover 内にポインターを移し、必要な行をドラッグで選択し�
 
 ## ソースから ZIP を作る
 
-リポジトリのルートで実行します。ビルド用の Node.js はルートの `package.json` の `engines.node` に従ってください。ファイル選択ツールと Hover ポップアップのビルドには、Windows では .NET Framework 4.x の C# コンパイラ、その他の環境では Windows Forms を含む Mono の `mcs` を使います。
+リポジトリのルートで実行します。ビルド用の Node.js はルートの `package.json` の `engines.node` に従ってください。
 
 ```sh
 npm ci
 npm run package:hidemaru
 ```
 
-配布用の `dist/hidemaru-mind-<バージョン>.zip` と、同じ内容の `dist/hidemaru-mind.zip` が生成されます。ZIP には定義プレビュー用を含む各マクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、`hidemaru-mind-file-picker.exe`、`hidemaru-mind-hover-popup.exe`、辞書、ライセンス、利用者向け文書、`VERSION.txt`、既定値入りの `hidemaru-mind.ini` が入ります。
+配布用の `dist/hidemaru-mind-<バージョン>.zip` と、同じ内容の `dist/hidemaru-mind.zip` が生成されます。ZIP には定義プレビュー用を含む各マクロ、Language Server バンドル、Mind 9 用の実行ランナー `windows-run.cjs`、`file-picker.cjs`、`hover-popup.cjs`、辞書、ライセンス、利用者向け文書、`VERSION.txt`、既定値入りの `hidemaru-mind.ini` が入ります。
 
-チェックアウト内で直接試すには、`npm run build` の後に `packages/hidemaru-mind/hidemaru-mind.mac` を選びます。隣に `mind-language-server.cjs` がない場合、既定で `packages/mind-language-server/dist/cli.js` を起動します。ファイル選択ダイアログやマウス Hover を使う場合は、対応する `.exe` を ZIP から取り出してマクロと同じフォルダーに置きます。
+チェックアウト内で直接試すには、`npm run build` の後に `packages/hidemaru-mind/hidemaru-mind.mac` を選びます。隣に `mind-language-server.cjs` がない場合、既定で `packages/mind-language-server/dist/cli.js` を起動します。マウス Hover と標準入力のファイル選択・パス入力では、同じフォルダーの `hover-popup.cjs` と `file-picker.cjs` を 64 ビット版 Node.js の `--experimental-ffi` オプションで起動します。
 
 ## バージョンの更新
 

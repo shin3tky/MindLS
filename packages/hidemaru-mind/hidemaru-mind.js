@@ -310,12 +310,18 @@ function createMindLsp() {
         }
     }
 
+    function getFilePickerCommand() {
+        var picker = hidemaru.getVar("$mindls_dir") + "\\file-picker.cjs";
+        var node = hidemaru.getVar("$mindls_node") || "node.exe";
+        if (!editor.existfile(picker) || /["\r\n]/.test(node)) return "";
+        return quoteWindowsArgument(node) + " --experimental-ffi " + quoteWindowsArgument(picker);
+    }
+
     function deferMissingInputMenu(request) {
         var directory = hidemaru.getVar("$mindls_dir");
-        var picker = directory + "\\hidemaru-mind-file-picker.exe";
-        if (!editor.existfile(picker)) return;
-        var command = quoteWindowsArgument(picker) + " --wait-for-editor " +
-            String(hidemaru.getCurrentWindowHandle());
+        var picker = getFilePickerCommand();
+        if (!picker) return;
+        var command = picker + " --wait-for-editor " + String(hidemaru.getCurrentWindowHandle());
         var child = hidemaru.runProcess(command, directory, "stdio", "utf8");
         if (!child || !child.processID) return;
         pendingInputMenu = request;
@@ -436,8 +442,8 @@ function createMindLsp() {
     }
 
     function promptInputPath(previous, keepDraft) {
-        var picker = hidemaru.getVar("$mindls_dir") + "\\hidemaru-mind-file-picker.exe";
-        if (!keepDraft || !editor.existfile(picker)) {
+        var picker = keepDraft && getFilePickerCommand();
+        if (!picker) {
             var text = editor.input(
                 "標準入力に使う UTF-8 ファイルのパスを入力してください。空欄は入力なしです。\r\n相対パスは .src のフォルダーが基準です。",
                 previous
@@ -473,8 +479,8 @@ function createMindLsp() {
     }
 
     function browseInputFile(defaults) {
-        var picker = hidemaru.getVar("$mindls_dir") + "\\hidemaru-mind-file-picker.exe";
-        if (!editor.existfile(picker)) {
+        var picker = getFilePickerCommand();
+        if (!picker) {
             // ソースから直接実行した場合も、標準のダイアログでファイルを選べるようにする。
             return editor.browsefile(defaults.folder, "*.*");
         }
@@ -496,11 +502,10 @@ function createMindLsp() {
         }
     }
 
-    function runInputDialog(picker, parameters) {
-        var args = [picker].concat(parameters);
-        for (var i = 0; i < args.length; i++) args[i] = quoteWindowsArgument(args[i]);
+    function runInputDialog(command, parameters) {
+        for (var i = 0; i < parameters.length; i++) command += " " + quoteWindowsArgument(parameters[i]);
         // 入力欄の %f などを展開せず、ダイアログが閉じるまで待つ。
-        editor.runex(args.join(" "), 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
+        editor.runex(command, 1, 0, "", 0, "", 0, "", 0, "", 1, 0, 6, 1);
         return editor.result() ? editor.getresultex(9) : -1;
     }
 
@@ -715,7 +720,7 @@ function createMindLsp() {
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
                     if (current.actionOnConnect && isCurrent(current)) post("runAfterConnect");
                     if (hoverPopup && current.supportsHover && isCurrent(current)) {
-                        startMouseHover(current, hoverPopup, directory);
+                        startMouseHover(current, node, hoverPopup);
                     }
                 });
             } catch (error) {
@@ -1345,11 +1350,12 @@ function createMindLsp() {
         request(current, "textDocument/hover", { textDocument: { uri: current.uri }, position: position }, callback);
     }
 
-    function startMouseHover(current, executable, directory) {
+    function startMouseHover(current, node, script) {
         var child;
         try {
-            child = hidemaru.runProcess(quoteWindowsArgument(executable) + " " + hidemaru.getCurrentWindowHandle(),
-                directory, "stdio", "utf8");
+            var command = quoteWindowsArgument(node) + " --experimental-ffi " + quoteWindowsArgument(script) +
+                " " + hidemaru.getCurrentWindowHandle();
+            child = hidemaru.runProcess(command, current.directory, "stdio", "utf8");
         } catch (error) {
             return;
         }
