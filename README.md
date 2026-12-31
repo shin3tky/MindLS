@@ -82,7 +82,7 @@ Mind 8 では副ソース内の `コンパイル` 指示はエラーになりま
 
 Windows で **秀丸エディタ 9.30 以降**と **Node.js 26.15.1 以上**を使います。マウスホバーと標準入力ファイルの選択・パス入力には、node:ffi が使える 64 ビット版 Node.js が必要です。
 
-公開版の ZIP をダウンロードし、任意のフォルダーにすべて展開します。[hidemaru-mind-0.3.5.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
+公開版 0.4.0 の ZIP をダウンロードし、任意のフォルダーにすべて展開します。[hidemaru-mind-040.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.4.0/hidemaru-mind-040.zip)
 
 1. 秀丸で保存済みの `.src` または `.mnd` を開きます。
 2. **［マクロ］→［マクロ実行…］** で、展開先の `hidemaru-mind.mac` を選びます。Language Server に接続すると、単語が色分けされ、診断箇所に波線が付きます。
