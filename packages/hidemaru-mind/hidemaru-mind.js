@@ -715,7 +715,7 @@ function createMindLsp() {
                     if (current.preview && isCurrent(current)) requestDefinitionPreview(current);
                     if (current.actionOnConnect && isCurrent(current)) post("runAfterConnect");
                     if (hoverPopup && current.supportsHover && isCurrent(current)) {
-                        startMouseHover(current, hoverPopup, directory);
+                        startMouseHover(current, node, hoverPopup);
                     }
                 });
             } catch (error) {
@@ -1345,11 +1345,12 @@ function createMindLsp() {
         request(current, "textDocument/hover", { textDocument: { uri: current.uri }, position: position }, callback);
     }
 
-    function startMouseHover(current, executable, directory) {
+    function startMouseHover(current, node, script) {
         var child;
         try {
-            child = hidemaru.runProcess(quoteWindowsArgument(executable) + " " + hidemaru.getCurrentWindowHandle(),
-                directory, "stdio", "utf8");
+            var command = quoteWindowsArgument(node) + " --experimental-ffi " + quoteWindowsArgument(script) +
+                " " + hidemaru.getCurrentWindowHandle();
+            child = hidemaru.runProcess(command, current.directory, "stdio", "utf8");
         } catch (error) {
             return;
         }

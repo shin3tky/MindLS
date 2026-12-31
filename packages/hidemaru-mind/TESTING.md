@@ -6,6 +6,16 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 
 退避した検証用の設定 JSON には、当時の絶対パスが残っているものがあります。再実行する際は、その確認手順に合わせて入力ファイルの場所を指定し直します。
 
+## 未リリース版のマウス Hover（node:ffi）
+
+`npm run package:hidemaru` で作成した ZIP を `test-work/hidemaru-mind/ffi-zip/配布 ZIP/` に展開し、全36ファイルの内容を ZIP と照合しました。Hover は `hover-popup.cjs` で、同梱の EXE は `hidemaru-mind-file-picker.exe` のみでした。
+
+秀丸 9.6.0.99 と Node.js 26.15.1（x64）で、`examples/hello.src` のコピーを開きました。旧版の自動起動で残った JScript の状態を検証用ファイルで初期化し、展開先の `hidemaru-mind.mac` を実行しました。
+
+1. 呼び出し側の `売り上げ計上し` にポインターを置くと、定義行、`金額 → ・`、`7 行目で定義` が表示されました。単語内やポップアップ内に移動しても表示が続き、余白に移すと閉じました。カーソル位置は `1:1` のままでした。
+2. 編集ペインで Esc を押すと閉じ、同じ単語内では再表示されませんでした。余白を経由して戻ると再表示されました。`明細を表示し` では別の定義が表示され、コメントに移すと閉じました。
+3. スタック仕様と定義行の二行を上向きにドラッグして Ctrl+C でコピーし、選択中に Esc を押しました。クリックし直さずに `f` を入力すると本文の先頭に入りました。入力を取り消して Ctrl+V で貼り付けると、選択した二行だけが改行付きで入りました。貼り付けを取り消した後も別の処理単語で Hover が表示されました。
+
 ## 0.3.5 の配布パッケージ（2026-12-28）
 
 `main` の `4730e97`（PR #87 のマージコミット）を起点に `npm run package:hidemaru` で作成しました。`dist/hidemaru-mind-0.3.5.zip` と `dist/hidemaru-mind.zip` の SHA-256 は `dde504fc06a0e91cda704c1dcd3c6568e07d772941f78b125e6cc6f465afa3ff` で一致しました。日本語と空白を含むフォルダーに展開し、全36ファイルが ZIP 内の内容と一致すること、`VERSION.txt` と更新履歴の先頭が `0.3.5` であることを確認しました。
@@ -287,7 +297,7 @@ GitHub Releases から公開済みの `hidemaru-mind-0.2.0.zip` をダウンロ�
 
 ### 配布 ZIP で定義プレビューと Hover を確認する
 
-1. 新しい ZIP を展開し、`VERSION.txt` と `CHANGELOG.txt` の版、`README.txt` と `INSTALL.txt` の日本語表示を確認します。`hidemaru-mind-preview-definition.mac` と `hidemaru-mind-hover-popup.exe` が `hidemaru-mind.mac` と同じフォルダーにあることを確認します。
+1. 新しい ZIP を展開し、`VERSION.txt` と `CHANGELOG.txt` の版、`README.txt` と `INSTALL.txt` の日本語表示を確認します。`hidemaru-mind-preview-definition.mac` と `hover-popup.cjs` が `hidemaru-mind.mac` と同じフォルダーにあることを確認します。
 2. Node.js と .NET Framework を用意し、秀丸で `examples/hello.src` のコピーを開きます。展開先のマクロで Language Server に接続したら、呼び出し側の `売り上げ計上し` に編集カーソルを置き、Mind の操作メニューで **定義をプレビュー（P）** を選びます。定義行とスタック仕様 `金額 → ・` が表示され、ダイアログを閉じても編集カーソルが移動しないことを確認します。
 3. `hidemaru-mind-preview-definition.mac` を空いているキーに割り当てます。接続済みの場合と、**Mind サーバーを停止** で切断した場合の両方で、割り当てたキーを一回押すと同じ定義プレビューが表示されることを確認します。
 4. `売り上げ計上し` にポインターを置くと、編集カーソルを動かさずに同じ定義行とスタック仕様が表示されます。ポップアップ内にポインターを移し、定義行とスタック仕様だけをドラッグ選択して **Ctrl+C** でコピーします。**Esc** で閉じ、クリックせずに編集を続けられることと、別の無題バッファに貼り付けると選んだ二行だけが入ることを確認します。

@@ -80,7 +80,7 @@ Mind 8 では副ソース内の `コンパイル` 指示はエラーになりま
 
 ## 秀丸エディタ マクロ
 
-Windows で **秀丸エディタ 9.30 以降**と **Node.js 26.15.1 以上**を使います。マウスホバーと標準入力ファイルの選択・パス入力には .NET Framework 4.x が必要です。
+Windows で **秀丸エディタ 9.30 以降**と **Node.js 26.15.1 以上**を使います。マウスホバーには node:ffi が使える 64 ビット版 Node.js、標準入力ファイルの選択・パス入力には .NET Framework 4.x が必要です。
 
 公開版の ZIP をダウンロードし、任意のフォルダーにすべて展開します。[hidemaru-mind-0.3.5.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
 

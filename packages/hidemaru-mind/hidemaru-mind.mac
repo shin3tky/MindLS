@@ -15,7 +15,7 @@ if (argcount > 0 && event == 0) {
 }
 
 $mindls_bundle = $mindls_dir + "\\mind-language-server.cjs";
-$mindls_hover_popup = $mindls_dir + "\\hidemaru-mind-hover-popup.exe";
+$mindls_hover_popup = $mindls_dir + "\\hover-popup.cjs";
 if ($mindls_hover == "0" || existfile($mindls_hover_popup) == 0) {
     $mindls_hover_popup = "";
 }
