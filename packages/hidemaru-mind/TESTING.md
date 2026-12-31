@@ -6,7 +6,13 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 
 退避した検証用の設定 JSON には、当時の絶対パスが残っているものがあります。再実行する際は、その確認手順に合わせて入力ファイルの場所を指定し直します。
 
-## 未リリース版の標準入力ファイル選択（node:ffi）
+## 0.4.0 の配布パッケージ（2026-12-31）
+
+PR #95 を取り込んだ `main` の `7d5cf80` を起点に `npm run package:hidemaru` で作成しました。ファイル名は `hidemaru-mind-040.zip` で、ZIP 内の `VERSION.txt` と更新履歴の先頭は `0.4.0` です。展開した全36ファイルを ZIP の内容と照合し、`hover-popup.cjs` と `file-picker.cjs` が含まれ、EXE が0件であることを確認しました。
+
+Microsoft Defender のカスタムスキャンでは、ZIP と展開後のフォルダーの両方で脅威の検出はありませんでした。秀丸での操作確認には、以下のリリース準備中の検証用 ZIP を使いました。
+
+### 標準入力ファイル選択（node:ffi）
 
 `npm run package:hidemaru` で作成した2つの ZIP の SHA-256 が一致しました。`test-work/hidemaru-mind/ffi-picker/配布 ZIP/` に展開した全36ファイルを ZIP と照合し、`file-picker.cjs` と `hover-popup.cjs` が含まれ、EXE が0件であることを確認しました。
 
@@ -16,7 +22,7 @@ ZIP の展開先や検証用ソースは、リポジトリ直下の `test-work/h
 2. `入力\` を確定すると、そのフォルダーでファイル選択が開きました。`標準 入力 & 1.txt` を選ぶと、設定 JSON に相対パスが保存されました。再度選択を開くと保存済みのファイル名が初期表示されました。空欄の確定では「入力なし」と表示され、相対パスの直接入力ではファイルの内容が表示されました。いずれも引数 `FFI テスト` が渡り、終了コードは 0 でした。
 3. 入力ファイルを一時的に改名し、`hidemaru-mind-run-saved.mac` を実行しました。選び直しを Esc で取り消すと元の絶対パスと「まだ見つかりません」が表示されました。エクスプローラーで入力フォルダーを開き、ファイル名を戻して秀丸に復帰すると「元の場所に戻っています」と表示されました。Enter で確定するまで実行は始まらず、確定後は元の引数と標準入力で終了コード 0 になりました。
 
-## 未リリース版のマウス Hover（node:ffi）
+### マウス Hover（node:ffi）
 
 `npm run package:hidemaru` で作成した ZIP を `test-work/hidemaru-mind/ffi-zip/配布 ZIP/` に展開し、全36ファイルの内容を ZIP と照合しました。Hover は `hover-popup.cjs` で、同梱の EXE は `hidemaru-mind-file-picker.exe` のみでした。
 

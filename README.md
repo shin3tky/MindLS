@@ -316,7 +316,7 @@ node tools/extract-samples.ts
 
 ### 秀丸エディタ用の ZIP を作る
 
-リポジトリのルートで `npm run package:hidemaru` を実行すると、`dist/hidemaru-mind-<バージョン>.zip` が生成されます。秀丸向けのバージョンは VS Code 拡張とは別に [VERSION.txt](packages/hidemaru-mind/VERSION.txt) で管理します。[ZIP の作成手順](packages/hidemaru-mind/README.md#ソースから-zip-を作る)
+リポジトリのルートで `npm run package:hidemaru` を実行すると、バージョン番号からドットを除いた名前で ZIP が生成されます。0.4.0 の場合は `dist/hidemaru-mind-040.zip` です。秀丸向けのバージョンは VS Code 拡張とは別に [VERSION.txt](packages/hidemaru-mind/VERSION.txt) で管理します。[ZIP の作成手順](packages/hidemaru-mind/README.md#ソースから-zip-を作る)
 
 ### VSIX を作る
 
