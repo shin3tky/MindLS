@@ -12,6 +12,10 @@ PR #95 を取り込んだ `main` の `7d5cf80` を起点に `npm run package:hid
 
 Microsoft Defender のカスタムスキャンでは、ZIP と展開後のフォルダーの両方で脅威の検出はありませんでした。秀丸での操作確認には、以下のリリース準備中の検証用 ZIP を使いました。
 
+### 公開 ZIP の再ダウンロード確認（2026-12-31）
+
+`hidemaru-mind-v0.4.0` タグのコミット `a864172` は、配布 ZIP を作成したソースと同じ内容です。GitHub Releases から認証なしで `hidemaru-mind-040.zip` を再ダウンロードし、HTTP 200 で取得した 580,478 バイトが公開前の ZIP とバイト単位で一致しました。SHA-256 は `2b74717049a901e7dba406de36cb6306e1604b73eee49ce89347aacdf06452b9` です。[公開 ZIP をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.4.0/hidemaru-mind-040.zip)
+
 ### 標準入力ファイル選択（node:ffi）
 
 `npm run package:hidemaru` で作成した2つの ZIP の SHA-256 が一致しました。`test-work/hidemaru-mind/ffi-picker/配布 ZIP/` に展開した全36ファイルを ZIP と照合し、`file-picker.cjs` と `hover-popup.cjs` が含まれ、EXE が0件であることを確認しました。

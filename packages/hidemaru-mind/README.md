@@ -4,7 +4,9 @@
 
 ## ダウンロードと導入
 
-公開版 0.3.5 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-0.3.5.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.3.5/hidemaru-mind-0.3.5.zip)
+公開版 0.4.0 の配布 ZIP をダウンロードし、任意のフォルダーにすべて展開してください。展開後は同梱の `INSTALL.txt` に沿って導入してください。[hidemaru-mind-040.zip をダウンロード](https://github.com/shin3tky/MindLS/releases/download/hidemaru-mind-v0.4.0/hidemaru-mind-040.zip)
+
+0.4.0 から、マウス Hover と標準入力ファイルの選択・パス入力には `node:ffi` を利用できる 64 ビット版 Node.js 26.15.1 以上を使います。
 
 ## 定義ジャンプと名前の変更をショートカットで使う
 
