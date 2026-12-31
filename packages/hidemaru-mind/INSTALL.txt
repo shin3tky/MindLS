@@ -5,8 +5,8 @@ hidemaru-mind  インストール手順
 ----------
 ・Windows と秀丸エディタ 9.30 以降
 ・Node.js 26.15.1 以上（26 系を推奨）
-・.NET Framework 4.x（標準入力のファイル選択・パス入力に使用）
-  動作確認済みのバージョンは 4.8.1 です。
+  マウス Hover と標準入力のファイル選択・パス入力には、node:ffi を利用できる
+  64 ビット版 Node.js（x64 または ARM64）が必要です。
 ・Windows 版 Mind 9（保存時のコンパイラ診断やビルド・実行を使う場合）
 
 入手先
@@ -15,15 +15,10 @@ Node.js 26.15.1 公式ダウンロード
   https://nodejs.org/ja/download/archive/v26.15.1
   Windows 用の、PC のアーキテクチャに合ったインストーラー（.msi）を選びます。
 
-.NET Framework 4.8.1 公式ダウンロード
-  https://dotnet.microsoft.com/ja-jp/download/dotnet-framework/net481
-  未導入の場合は、Microsoft のページで「ランタイム」を選びます。
-  Windows に 4.8.1 が入っている場合はそのまま使えます。
-
 インストールと動作確認
 ----------------------
 1. 配布 ZIP を任意のフォルダーにすべて展開します。マクロと同じフォルダーに
-   Language Server、実行ランナー、ファイル選択用の実行ファイル、hover-popup.cjs、
+   Language Server、実行ランナー、file-picker.cjs、hover-popup.cjs、
    辞書と設定ファイル hidemaru-mind.ini を残します。
 2. Node.js をインストールし、コマンドプロンプトで node --version を実行します。
    26.15.1 以上と表示されることを確認します。Node.js の導入・更新前から秀丸を
@@ -120,7 +115,6 @@ enabled=1 にし、下記の「保存直前と直後」にマクロを登録し�
 ----------------------
 マウス Hover は、同梱の hover-popup.cjs がマクロと同じフォルダーにあり、
 Hover に対応する Language Server（同梱のサーバーなど）に接続すると既定で使えます。
-Hover には node:ffi を利用できる 64 ビット版 Node.js（x64 または ARM64）が必要です。
 ポップアップ内のコピー、Esc で閉じる操作、再表示の手順は README.txt を参照してください。
 
 マウスでの表示を無効にするには、hidemaru-mind.ini に次の設定を追加し、

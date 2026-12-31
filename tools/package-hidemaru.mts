@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { copyFileSync, createWriteStream, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -29,25 +28,11 @@ if (latestVersion !== version) {
 
 const filename = `hidemaru-mind-${version}.zip`;
 const legacyFilename = 'hidemaru-mind.zip';
-const picker = 'hidemaru-mind-file-picker.exe';
-const csharpCompiler = process.platform === 'win32'
-  ? join(process.env.SystemRoot ?? 'C:\\Windows', 'Microsoft.NET', 'Framework', 'v4.0.30319', 'csc.exe')
-  : 'mcs';
 
 buildWorkspace();
 mkdirSync(out, { recursive: true });
 const staging = mkdtempSync(join(out, '.hidemaru-mind-'));
 try {
-  execFileSync(csharpCompiler, [
-    '-nologo',
-    '-target:winexe',
-    '-optimize+',
-    '-r:System.Windows.Forms.dll',
-    '-r:System.Drawing.dll',
-    `-out:${join(staging, picker)}`,
-    join(macro, 'file-picker.cs'),
-  ], { stdio: 'inherit' });
-
   // .cjs にして、展開先の package.json の type にかかわらず起動できるようにする。
   const server = await bundleLanguageServer(staging, 'mind-language-server.cjs');
   const runner = await bundleWindowsRunner(staging, 'windows-run.cjs');
@@ -65,11 +50,11 @@ try {
     'hidemaru-mind-run-saved.mac',
     'hidemaru-mind.js',
     'hover-popup.cjs',
+    'file-picker.cjs',
   ]) {
     entries.set(name, join(macro, name));
   }
   entries.set('LICENSE', join(repoRoot, 'LICENSE'));
-  entries.set(picker, join(staging, picker));
   for (const name of [...server.files, ...runner.files]) entries.set(name, join(staging, name));
 
   const packageDirs = new Set<string>();
